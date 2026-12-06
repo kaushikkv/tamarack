@@ -5,6 +5,32 @@ export {
   type OpenDatabaseOptions,
 } from "./client.js";
 export { DbValidationError, NotFoundError } from "./errors.js";
+export {
+  deleteCategorizationRule,
+  getExistingTransactionHashes,
+  getImportProfile,
+  getTransaction,
+  listCategorizationRules,
+  listImportBatches,
+  listImportProfiles,
+  listTransactions,
+  overrideTransactionCategory,
+  recordImportBatchAndTransactions,
+  saveImportProfile,
+  upsertCategorizationRule,
+  writeProfileFile,
+  writeRawImportFile,
+  type ListTransactionsFilter,
+  type NewBatchTransactionInput,
+  type OverrideCategoryInput,
+  type RecordedImportResult,
+  type RecordImportBatchInput,
+  type SaveImportProfileOptions,
+  type StoredCategorizationRule,
+  type StoredImportBatch,
+  type StoredImportProfile,
+  type StoredTransaction,
+} from "./importers-repositories.js";
 export { MIGRATIONS, runMigrations, type Migration } from "./migrations.js";
 export {
   createPlan,
