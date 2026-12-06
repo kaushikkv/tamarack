@@ -396,3 +396,192 @@ describe("Milestone 1: safety and validation", () => {
     expect(() => projectPlan(unknownPriority)).toThrow(ValidationError);
   });
 });
+
+describe("Registered-account surplus waterfall and room limits", () => {
+  it("overflows annual surplus across TFSA -> FHSA -> RRSP -> nonRegistered", () => {
+    const plan = makePlan({
+      person: { birthYear: 1990, province: "ON", retirementAge: 65, endAge: 38 },
+      accounts: [
+        {
+          id: "tfsa",
+          name: "TFSA",
+          type: "TFSA",
+          openingBalance: 0,
+          expectedReturn: 0,
+          annualContributionLimit: 7_000,
+          remainingRoom: 7_000,
+        },
+        {
+          id: "fhsa",
+          name: "FHSA",
+          type: "FHSA",
+          openingBalance: 0,
+          expectedReturn: 0,
+          annualContributionLimit: 8_000,
+          remainingRoom: 16_000,
+          contributionEndYear: 2027,
+        },
+        {
+          id: "rrsp",
+          name: "RRSP",
+          type: "RRSP",
+          openingBalance: 0,
+          expectedReturn: 0,
+          annualContributionLimit: 10_000,
+        },
+        {
+          id: "nonreg",
+          name: "Non-Registered",
+          type: "nonRegistered",
+          openingBalance: 0,
+          expectedReturn: 0,
+        },
+      ],
+      income: [
+        {
+          id: "salary",
+          name: "Salary",
+          annualAmountToday: 40_000,
+          growthRate: 0,
+          startYear: 2026,
+          endYear: null,
+          taxTreatment: "employment",
+        },
+      ],
+      cashFlow: {
+        surplusPriority: ["tfsa", "fhsa", "rrsp", "nonreg"],
+        shortfallPriority: ["nonreg"],
+      },
+    });
+
+    const result = projectPlan(plan);
+    const y2026 = rowFor(result.rows, 2026);
+    expect(y2026.contributions["tfsa"]).toBeCloseTo(7_000, 2);
+    expect(y2026.contributions["fhsa"]).toBeCloseTo(8_000, 2);
+    expect(y2026.contributions["rrsp"]).toBeCloseTo(10_000, 2);
+    expect(y2026.contributions["nonreg"]).toBeCloseTo(15_000, 2);
+    expect(y2026.totalContributions).toBeCloseTo(40_000, 2);
+
+    // 2027: TFSA remainingRoom is now 0, FHSA still open (8,000), RRSP (10,000), nonreg (22,000)
+    const y2027 = rowFor(result.rows, 2027);
+    expect(y2027.contributions["tfsa"]).toBeCloseTo(0, 2);
+    expect(y2027.contributions["fhsa"]).toBeCloseTo(8_000, 2);
+    expect(y2027.contributions["rrsp"]).toBeCloseTo(10_000, 2);
+    expect(y2027.contributions["nonreg"]).toBeCloseTo(22_000, 2);
+
+    // 2028: FHSA contributionEndYear (2027) has passed -> $0 to FHSA, overflows to RRSP/nonreg
+    const y2028 = rowFor(result.rows, 2028);
+    expect(y2028.contributions["tfsa"]).toBeCloseTo(0, 2);
+    expect(y2028.contributions["fhsa"]).toBeCloseTo(0, 2);
+    expect(y2028.contributions["rrsp"]).toBeCloseTo(10_000, 2);
+    expect(y2028.contributions["nonreg"]).toBeCloseTo(30_000, 2);
+  });
+
+  it("deducts eligible RRSP and FHSA contributions from taxable income in Canadian tax mode", () => {
+    const baseCanadian = makePlan({
+      person: { birthYear: 1990, province: "ON", retirementAge: 65, endAge: 36 },
+      income: [
+        {
+          id: "salary",
+          name: "Salary",
+          annualAmountToday: 100_000,
+          growthRate: 0,
+          startYear: 2026,
+          endYear: null,
+          taxTreatment: "employment",
+        },
+      ],
+      expenses: [
+        {
+          id: "living",
+          name: "Living",
+          category: "living",
+          amountToday: 2_000,
+          frequency: { kind: "monthly" },
+          inflationRate: 0,
+        },
+      ],
+      assumptions: {
+        taxMode: "canadian",
+        inflation: 0.02,
+      },
+    });
+
+    const tfsaOnlyPlan: PlanInput = {
+      ...baseCanadian,
+      accounts: [
+        {
+          id: "tfsa",
+          name: "TFSA",
+          type: "TFSA",
+          openingBalance: 0,
+          expectedReturn: 0.05,
+        },
+      ],
+      cashFlow: { surplusPriority: ["tfsa"], shortfallPriority: ["tfsa"] },
+    };
+
+    const rrspPlan: PlanInput = {
+      ...baseCanadian,
+      accounts: [
+        {
+          id: "rrsp",
+          name: "RRSP",
+          type: "RRSP",
+          openingBalance: 0,
+          expectedReturn: 0.05,
+          annualContributionLimit: 18_000,
+        },
+        {
+          id: "nonreg",
+          name: "Non-Reg",
+          type: "nonRegistered",
+          openingBalance: 0,
+          expectedReturn: 0.05,
+        },
+      ],
+      cashFlow: {
+        surplusPriority: ["rrsp", "nonreg"],
+        shortfallPriority: ["nonreg", "rrsp"],
+      },
+    };
+
+    const mockTaxRules = (jurisdiction: string, year: number) => {
+      if (jurisdiction === "federal") {
+        return {
+          jurisdiction: "federal",
+          year,
+          status: "final" as const,
+          anchorYear: 2026,
+          brackets: [
+            { upTo: 58523, rate: 0.14 },
+            { upTo: null, rate: 0.205 },
+          ],
+          values: { basicPersonalAmount: 16452 },
+        };
+      }
+      return {
+        jurisdiction: "ON",
+        year,
+        status: "final" as const,
+        anchorYear: 2026,
+        brackets: [
+          { upTo: 53891, rate: 0.0505 },
+          { upTo: null, rate: 0.0915 },
+        ],
+        surtax: { threshold1: 5818, rate1: 0.2, threshold2: 7446, rate2: 0.36 },
+        healthPremiumTiers: [
+          { minIncome: 0, upTo: 20000, base: 0, rate: 0, cap: 0 },
+          { minIncome: 20000, upTo: null, base: 600, rate: 0, cap: 600 },
+        ],
+        values: { basicPersonalAmount: 12989 },
+      };
+    };
+
+    const resTfsaOnly = projectPlan(tfsaOnlyPlan, { taxRules: mockTaxRules });
+    const resWithRrsp = projectPlan(rrspPlan, { taxRules: mockTaxRules });
+
+    expect(resWithRrsp.rows[0]?.contributions["rrsp"]).toBeCloseTo(18_000, 2);
+    expect(resWithRrsp.rows[0]?.tax ?? 0).toBeLessThan(resTfsaOnly.rows[0]?.tax ?? 0);
+  });
+});

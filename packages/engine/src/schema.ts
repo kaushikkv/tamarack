@@ -39,6 +39,9 @@ export const AccountSchema = z.object({
   type: AccountTypeSchema,
   openingBalance: z.number().finite().min(0),
   expectedReturn: z.number().finite().min(-1),
+  annualContributionLimit: z.number().finite().min(0).optional(),
+  remainingRoom: z.number().finite().min(0).optional(),
+  contributionEndYear: z.number().int().nullable().optional(),
 });
 export type Account = z.infer<typeof AccountSchema>;
 

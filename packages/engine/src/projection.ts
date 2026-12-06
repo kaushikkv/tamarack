@@ -4,6 +4,7 @@ import { evaluateHomePurchase, type ActiveMortgage } from "./events/home-purchas
 import { computeAnnualExpenses } from "./expenses.js";
 import {
   PlanSchema,
+  type Account,
   type Expense,
   type IncomeStream,
   type Plan,
@@ -134,6 +135,123 @@ export function computeCanadianYearTax(
   };
 }
 
+function tryResolveLimits(
+  taxRules: TaxRulesResolver | undefined,
+  year: number,
+): ResolvedTaxRules | undefined {
+  if (!taxRules) {
+    return undefined;
+  }
+  try {
+    return taxRules("limits", year);
+  } catch (err) {
+    if (err instanceof Error && err.name === "NoTaxDataError") {
+      return undefined;
+    }
+    throw err;
+  }
+}
+
+function getMaxAccountContribution(
+  account: Account,
+  year: number,
+  limitsRules: ResolvedTaxRules | undefined,
+  remainingRoomByAccount: Record<string, number | undefined>,
+  fhsaCumulativeByAccount: Record<string, number>,
+): number {
+  if (
+    account.contributionEndYear !== undefined &&
+    account.contributionEndYear !== null &&
+    year > account.contributionEndYear
+  ) {
+    return 0;
+  }
+
+  let cap = Number.POSITIVE_INFINITY;
+
+  if (account.annualContributionLimit !== undefined) {
+    cap = Math.min(cap, account.annualContributionLimit);
+  } else if (limitsRules) {
+    if (account.type === "FHSA" && limitsRules.values["fhsaAnnual"] !== undefined) {
+      cap = Math.min(cap, limitsRules.values["fhsaAnnual"]);
+    } else if (
+      account.type === "TFSA" &&
+      remainingRoomByAccount[account.id] === undefined &&
+      limitsRules.values["tfsaAnnual"] !== undefined
+    ) {
+      cap = Math.min(cap, limitsRules.values["tfsaAnnual"]);
+    } else if (
+      account.type === "RRSP" &&
+      remainingRoomByAccount[account.id] === undefined &&
+      limitsRules.values["rrspMax"] !== undefined
+    ) {
+      cap = Math.min(cap, limitsRules.values["rrspMax"]);
+    }
+  }
+
+  const room = remainingRoomByAccount[account.id];
+  if (room !== undefined) {
+    cap = Math.min(cap, Math.max(0, room));
+  }
+
+  if (account.type === "FHSA" && limitsRules?.values["fhsaLifetime"] !== undefined) {
+    const used = fhsaCumulativeByAccount[account.id] ?? 0;
+    cap = Math.min(cap, Math.max(0, limitsRules.values["fhsaLifetime"] - used));
+  }
+
+  return Math.max(0, cap);
+}
+
+function allocateSurplusWaterfall(
+  surplus: number,
+  year: number,
+  surplusPriority: ReadonlyArray<string>,
+  accountById: ReadonlyMap<string, Account>,
+  limitsRules: ResolvedTaxRules | undefined,
+  remainingRoomByAccount: Record<string, number | undefined>,
+  fhsaCumulativeByAccount: Record<string, number>,
+): {
+  allocated: Record<string, number>;
+  totalAllocated: number;
+  rrspFhsaDeduction: number;
+} {
+  const allocated: Record<string, number> = {};
+  let remaining = surplus;
+  let totalAllocated = 0;
+  let rrspFhsaDeduction = 0;
+
+  for (const accountId of surplusPriority) {
+    if (remaining <= 0) {
+      break;
+    }
+    const account = accountById.get(accountId);
+    if (!account) {
+      continue;
+    }
+    const maxAllowed = getMaxAccountContribution(
+      account,
+      year,
+      limitsRules,
+      remainingRoomByAccount,
+      fhsaCumulativeByAccount,
+    );
+    const alreadyAllocated = allocated[accountId] ?? 0;
+    const roomLeft = Math.max(0, maxAllowed - alreadyAllocated);
+    const contrib = Math.min(remaining, roomLeft);
+
+    if (contrib > 0) {
+      allocated[accountId] = alreadyAllocated + contrib;
+      remaining -= contrib;
+      totalAllocated += contrib;
+      if (account.type === "RRSP" || account.type === "FHSA") {
+        rrspFhsaDeduction += contrib;
+      }
+    }
+  }
+
+  return { allocated, totalAllocated, rrspFhsaDeduction };
+}
+
 /** Run a deterministic annual financial projection for a validated plan. */
 export function projectPlan(
   planInput: PlanInput,
@@ -158,9 +276,14 @@ export function runProjectionInternal(
   const retirementYear = plan.person.birthYear + plan.person.retirementAge;
   const flatTaxRate = plan.assumptions.flatTaxRate ?? 0;
 
+  const accountById = new Map<string, Account>(plan.accounts.map((a) => [a.id, a]));
   let balances: Record<string, number> = {};
+  const remainingRoomByAccount: Record<string, number | undefined> = {};
+  const fhsaCumulativeByAccount: Record<string, number> = {};
   for (const account of plan.accounts) {
     balances[account.id] = account.openingBalance;
+    remainingRoomByAccount[account.id] = account.remainingRoom;
+    fhsaCumulativeByAccount[account.id] = 0;
   }
 
   const activeExpenses: Expense[] = [...plan.expenses];
@@ -172,6 +295,7 @@ export function runProjectionInternal(
   const warnings: Warning[] = [];
   let unfundedWarningEmitted = false;
   let cumulativeStochasticDeflator = 1;
+  let prevEmploymentIncome = 0;
 
   for (let year = plan.startYear; year <= endYear; year++) {
     const yearIndex = year - plan.startYear;
@@ -181,6 +305,31 @@ export function runProjectionInternal(
     const yearInflation = stochastic?.inflationByYear?.[yearIndex];
     if (yearInflation !== undefined && yearIndex > 0) {
       cumulativeStochasticDeflator *= 1 + yearInflation;
+    }
+
+    const limitsRules = tryResolveLimits(options.taxRules, year);
+    if (year > plan.startYear && limitsRules) {
+      for (const account of plan.accounts) {
+        const currentRoom = remainingRoomByAccount[account.id];
+        if (currentRoom === undefined) {
+          continue;
+        }
+        if (account.type === "TFSA" && limitsRules.values["tfsaAnnual"] !== undefined) {
+          remainingRoomByAccount[account.id] = currentRoom + limitsRules.values["tfsaAnnual"];
+        } else if (account.type === "FHSA" && limitsRules.values["fhsaAnnual"] !== undefined) {
+          remainingRoomByAccount[account.id] = currentRoom + limitsRules.values["fhsaAnnual"];
+        } else if (
+          account.type === "RRSP" &&
+          limitsRules.values["rrspRate"] !== undefined &&
+          limitsRules.values["rrspMax"] !== undefined
+        ) {
+          const earnedRoom = Math.min(
+            limitsRules.values["rrspMax"],
+            limitsRules.values["rrspRate"] * prevEmploymentIncome,
+          );
+          remainingRoomByAccount[account.id] = currentRoom + earnedRoom;
+        }
+      }
     }
 
     // Step 1: Activate events at start of year using opening balances
@@ -222,9 +371,15 @@ export function runProjectionInternal(
 
     // Step 2: Income
     let income = 0;
+    let employmentIncome = 0;
     for (const stream of plan.income) {
       if (isIncomeActive(stream, year, retirementYear)) {
-        income += stream.annualAmountToday * Math.pow(1 + stream.growthRate, yearsFromBase);
+        const streamNominal =
+          stream.annualAmountToday * Math.pow(1 + stream.growthRate, yearsFromBase);
+        income += streamNominal;
+        if (stream.taxTreatment === "employment") {
+          employmentIncome += streamNominal;
+        }
       }
     }
 
@@ -261,28 +416,65 @@ export function runProjectionInternal(
       mortgageBalance += mortgage.balance;
     }
 
-    // Step 5: Tax
+    // Step 5 & 6: Tax and Net Cash Flow (with Canadian RRSP/FHSA contribution deduction)
     let tax = 0;
     let taxDataStatus: "final" | "projected" = "final";
     let taxYearUsedByJurisdiction: Record<string, number> = {};
     let taxDataStatusByJurisdiction: Record<string, "final" | "projected"> = {};
+    let netCashFlow = 0;
+    let precomputedSurplusAllocation:
+      | ReturnType<typeof allocateSurplusWaterfall>
+      | undefined;
 
     if (plan.assumptions.taxMode === "canadian") {
       const taxRules = options.taxRules;
       if (!taxRules) {
         throw new ValidationError('taxRules provider is required when taxMode is "canadian"');
       }
-      const computed = computeCanadianYearTax(income, plan.person.province, year, taxRules);
-      tax = computed.tax;
-      taxDataStatus = computed.taxDataStatus;
-      taxYearUsedByJurisdiction = computed.taxYearUsedByJurisdiction;
-      taxDataStatusByJurisdiction = computed.taxDataStatusByJurisdiction;
+      const computed0 = computeCanadianYearTax(income, plan.person.province, year, taxRules);
+      tax = computed0.tax;
+      taxDataStatus = computed0.taxDataStatus;
+      taxYearUsedByJurisdiction = computed0.taxYearUsedByJurisdiction;
+      taxDataStatusByJurisdiction = computed0.taxDataStatusByJurisdiction;
+      netCashFlow = income - tax - totalExpenses - debtService;
+
+      if (netCashFlow > 0) {
+        const pass1 = allocateSurplusWaterfall(
+          netCashFlow,
+          year,
+          plan.cashFlow.surplusPriority,
+          accountById,
+          limitsRules,
+          remainingRoomByAccount,
+          fhsaCumulativeByAccount,
+        );
+        if (pass1.rrspFhsaDeduction > 0) {
+          const taxableAfterDeduction = Math.max(0, income - pass1.rrspFhsaDeduction);
+          const computed1 = computeCanadianYearTax(
+            taxableAfterDeduction,
+            plan.person.province,
+            year,
+            taxRules,
+          );
+          tax = computed1.tax;
+          netCashFlow = income - tax - totalExpenses - debtService;
+          precomputedSurplusAllocation = allocateSurplusWaterfall(
+            netCashFlow,
+            year,
+            plan.cashFlow.surplusPriority,
+            accountById,
+            limitsRules,
+            remainingRoomByAccount,
+            fhsaCumulativeByAccount,
+          );
+        } else {
+          precomputedSurplusAllocation = pass1;
+        }
+      }
     } else {
       tax = income > 0 ? flatTaxRate * income : 0;
+      netCashFlow = income - tax - totalExpenses - debtService;
     }
-
-    // Step 6: Net cash flow
-    const netCashFlow = income - tax - totalExpenses - debtService;
 
     // Step 8: Growth on opening balances (after start-of-year events) before year-end flows
     const closingBalances: Record<string, number> = {};
@@ -304,12 +496,34 @@ export function runProjectionInternal(
 
     // Step 7: Year-end surplus / shortfall allocation
     if (netCashFlow > 0) {
-      const targetId = plan.cashFlow.surplusPriority[0];
-      if (targetId !== undefined) {
-        closingBalances[targetId] = (closingBalances[targetId] ?? 0) + netCashFlow;
-        contributions[targetId] = (contributions[targetId] ?? 0) + netCashFlow;
-        totalContributions = netCashFlow;
+      const allocation =
+        precomputedSurplusAllocation ??
+        allocateSurplusWaterfall(
+          netCashFlow,
+          year,
+          plan.cashFlow.surplusPriority,
+          accountById,
+          limitsRules,
+          remainingRoomByAccount,
+          fhsaCumulativeByAccount,
+        );
+
+      for (const [accountId, contrib] of Object.entries(allocation.allocated)) {
+        closingBalances[accountId] = (closingBalances[accountId] ?? 0) + contrib;
+        contributions[accountId] = (contributions[accountId] ?? 0) + contrib;
+        if (remainingRoomByAccount[accountId] !== undefined) {
+          remainingRoomByAccount[accountId] = Math.max(
+            0,
+            (remainingRoomByAccount[accountId] ?? 0) - contrib,
+          );
+        }
+        const acct = accountById.get(accountId);
+        if (acct?.type === "FHSA") {
+          fhsaCumulativeByAccount[accountId] =
+            (fhsaCumulativeByAccount[accountId] ?? 0) + contrib;
+        }
       }
+      totalContributions = allocation.totalAllocated;
     } else if (netCashFlow < 0) {
       let remainingShortfall = -netCashFlow;
       for (const accountId of plan.cashFlow.shortfallPriority) {
@@ -341,6 +555,7 @@ export function runProjectionInternal(
     }
 
     balances = closingBalances;
+    prevEmploymentIncome = employmentIncome;
 
     // Home appreciates at year end on its opening value
     if (homeValue > 0) {
