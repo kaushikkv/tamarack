@@ -148,6 +148,11 @@ Same loan as TC-MTG-03.
 - Total interest paid in first 60 payments: **149,784.36**
 - Balance after 300 payments: **0.00** (|balance| < 0.01)
 
+### TC-MTG-05 — Term and renewal at same rate
+Same loan as TC-MTG-03 with `termYears: 5`; after 60 payments, renew the remaining balance over the remaining 20-year amortization at the same 5.00% semi-annual rate.
+
+- Recomputed payment from payment 61 onward equals **3,722.27** (unchanged within 0.01).
+
 ---
 
 ## 4. Life events: home purchase (Milestone 2)
