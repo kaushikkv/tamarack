@@ -1,21 +1,27 @@
 {
-  "name": "Tamarack",
-  "version": "1.0.0",
-  "description": "",
-  "main": "index.js",
-  "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
-  },
-  "keywords": [],
-  "author": "",
-  "license": "ISC",
-  "devEngines": {
-    "packageManager": {
-      "name": "pnpm",
-      "version": "12.26.0",
-      "onFail": "download"
-    }
-  },
+  "name": "tamarack",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Local-first Canadian financial planning tool",
+  "type": "module",
   "packageManager": "pnpm@12.26.0",
-  "type": "module"
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "lint": "eslint .",
+    "build": "pnpm -r build",
+    "clean": "node -e \"const fs=require('node:fs'),path=require('node:path');const rm=(p)=>fs.rmSync(p,{recursive:true,force:true});rm('node_modules');const walk=(d)=>{for(const e of fs.readdirSync(d,{withFileTypes:true})){const p=path.join(d,e.name);if(e.isDirectory()){if(e.name==='data'||e.name==='.git')continue;if(e.name==='node_modules'||e.name==='dist')rm(p);else walk(p);}else if(e.name.endsWith('.tsbuildinfo')){rm(p);}}};walk('.');\"",
+    "format": "prettier --write ."
+  },
+  "devDependencies": {
+    "eslint": "^9.22.0",
+    "prettier": "^3.5.3",
+    "tsx": "^4.19.3",
+    "typescript": "^5.8.2",
+    "typescript-eslint": "^8.26.1",
+    "vitest": "^3.0.9",
+    "zod": "^3.24.2"
+  }
 }

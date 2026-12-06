@@ -6,3 +6,4 @@ dist/
 *.sqlite
 *.db
 .DS_Store
+*.tsbuildinfo
