@@ -1,0 +1,9 @@
+cff-version: 1.2.0
+title: Tamarack
+message: "If you use this software, please cite it using the metadata below."
+type: software
+authors:
+  - given-names: Kaushik
+    family-names: Koutharapu
+license: MIT
+date-released: "2026-12-06"
