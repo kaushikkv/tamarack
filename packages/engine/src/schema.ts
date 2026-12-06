@@ -186,6 +186,21 @@ export const PlanSchema = RawPlanSchema.superRefine((plan, ctx) => {
       });
     }
   }
+
+  for (let i = 0; i < plan.events.length; i++) {
+    const event = plan.events[i];
+    if (!event) continue;
+    for (let j = 0; j < event.downPaymentFrom.length; j++) {
+      const id = event.downPaymentFrom[j];
+      if (id && !accountIds.has(id)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["events", i, "downPaymentFrom", j],
+          message: `Unknown account id in downPaymentFrom: ${id}`,
+        });
+      }
+    }
+  }
 }).transform((plan) => ({
   ...plan,
   assumptions: {

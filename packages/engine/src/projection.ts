@@ -1,4 +1,6 @@
 import { NotImplementedError, ValidationError } from "./errors.js";
+import { evaluateHomePurchase, type ActiveMortgage } from "./events/home-purchase.js";
+import { computeAnnualExpenses } from "./expenses.js";
 import {
   PlanSchema,
   type Expense,
@@ -8,23 +10,14 @@ import {
 } from "./schema.js";
 import type { ProjectionResult, RealYearValues, Warning, YearRow } from "./types.js";
 
-const ENGINE_VERSION = "0.1.0";
+const ENGINE_VERSION = "0.2.0";
+const MONTHS_PER_YEAR = 12;
 
 function isIncomeActive(stream: IncomeStream, year: number, retirementYear: number): boolean {
   if (year < stream.startYear) {
     return false;
   }
   return stream.endYear !== null ? year <= stream.endYear : year < retirementYear;
-}
-
-function isExpenseActive(expense: Expense, year: number): boolean {
-  if (expense.startYear !== undefined && year < expense.startYear) {
-    return false;
-  }
-  if (expense.endYear !== undefined && expense.endYear !== null && year > expense.endYear) {
-    return false;
-  }
-  return true;
 }
 
 function deflateRecord(record: Record<string, number>, deflator: number): Record<string, number> {
@@ -35,16 +28,13 @@ function deflateRecord(record: Record<string, number>, deflator: number): Record
   return result;
 }
 
-function assertMilestone1Support(plan: Plan): void {
-  if (plan.events.length > 0) {
-    throw new NotImplementedError("Life events", 2);
-  }
+function assertMilestone2Support(plan: Plan): void {
   if (plan.assumptions.taxMode === "canadian") {
     throw new NotImplementedError("Canadian tax mode", 3);
   }
-  for (const expense of plan.expenses) {
-    if (expense.frequency.kind !== "monthly") {
-      throw new NotImplementedError(`Expense frequency "${expense.frequency.kind}"`, 2);
+  for (const event of plan.events) {
+    if (event.closingCosts.landTransferTax === "auto") {
+      throw new NotImplementedError('Land transfer tax "auto"', 3);
     }
   }
 }
@@ -64,7 +54,7 @@ function parsePlan(input: PlanInput): Plan {
 /** Run a deterministic annual financial projection for a validated plan. */
 export function projectPlan(planInput: PlanInput): ProjectionResult {
   const plan = parsePlan(planInput);
-  assertMilestone1Support(plan);
+  assertMilestone2Support(plan);
 
   const endYear = plan.person.birthYear + plan.person.endAge;
   const retirementYear = plan.person.birthYear + plan.person.retirementAge;
@@ -75,6 +65,11 @@ export function projectPlan(planInput: PlanInput): ProjectionResult {
     balances[account.id] = account.openingBalance;
   }
 
+  const activeExpenses: Expense[] = [...plan.expenses];
+  const endedExpenseIds = new Set<string>();
+  const mortgages: ActiveMortgage[] = [];
+  let homeValue = 0;
+
   const rows: YearRow[] = [];
   const warnings: Warning[] = [];
   let unfundedWarningEmitted = false;
@@ -82,6 +77,41 @@ export function projectPlan(planInput: PlanInput): ProjectionResult {
   for (let year = plan.startYear; year <= endYear; year++) {
     const age = year - plan.person.birthYear;
     const yearsFromBase = year - plan.assumptions.baseYear;
+
+    // Step 1: Activate events at start of year using opening balances
+    const openingDraws: Record<string, number> = {};
+    for (const event of plan.events) {
+      if (event.year !== year) {
+        continue;
+      }
+      const outcome = evaluateHomePurchase(
+        event,
+        balances,
+        year,
+        plan.assumptions.baseYear,
+        plan.assumptions.homeAppreciation,
+        plan.assumptions.mortgageRate,
+      );
+      if (outcome.warning) {
+        warnings.push(outcome.warning);
+      }
+      if (outcome.purchased) {
+        for (const [accountId, draw] of Object.entries(outcome.accountDraws ?? {})) {
+          balances[accountId] = Math.max(0, (balances[accountId] ?? 0) - draw);
+          openingDraws[accountId] = (openingDraws[accountId] ?? 0) + draw;
+        }
+        homeValue += outcome.homeValue ?? 0;
+        if (outcome.mortgage && outcome.mortgage.balance > 0) {
+          mortgages.push(outcome.mortgage);
+        }
+        for (const endedId of outcome.endedExpenseIds ?? []) {
+          endedExpenseIds.add(endedId);
+        }
+        for (const added of outcome.addedExpenses ?? []) {
+          activeExpenses.push(added);
+        }
+      }
+    }
 
     // Step 2: Income
     let income = 0;
@@ -91,41 +121,60 @@ export function projectPlan(planInput: PlanInput): ProjectionResult {
       }
     }
 
-    // Step 3: Expenses (monthly only in Milestone 1)
-    const expensesByCategory: Record<string, number> = {};
-    let totalExpenses = 0;
-    for (const expense of plan.expenses) {
-      if (!isExpenseActive(expense, year)) {
-        continue;
+    // Step 3: Expenses
+    const currentExpenses = activeExpenses.filter((expense) => !endedExpenseIds.has(expense.id));
+    const { expensesByCategory, totalExpenses } = computeAnnualExpenses(
+      currentExpenses,
+      year,
+      plan.assumptions.baseYear,
+    );
+
+    // Step 4: Debt service
+    let debtService = 0;
+    let interestPaid = 0;
+    let principalPaid = 0;
+    let mortgageBalance = 0;
+    for (const mortgage of mortgages) {
+      const yearPayments = mortgage.schedule.slice(
+        mortgage.paymentIndex,
+        mortgage.paymentIndex + MONTHS_PER_YEAR,
+      );
+      for (const entry of yearPayments) {
+        interestPaid += entry.interest;
+        principalPaid += entry.principal;
+        debtService += entry.interest + entry.principal;
       }
-      const annualNominal =
-        expense.amountToday * 12 * Math.pow(1 + expense.inflationRate, yearsFromBase);
-      expensesByCategory[expense.category] =
-        (expensesByCategory[expense.category] ?? 0) + annualNominal;
-      totalExpenses += annualNominal;
+      mortgage.paymentIndex += yearPayments.length;
+      if (yearPayments.length > 0) {
+        const lastEntry = yearPayments[yearPayments.length - 1];
+        if (lastEntry) {
+          mortgage.balance = lastEntry.balance;
+        }
+      }
+      mortgageBalance += mortgage.balance;
     }
 
-    // Step 4: Debt service (Milestone 2+)
-    const debtService = 0;
-
-    // Step 5: Tax (flat mode only in Milestone 1)
+    // Step 5: Tax (flat mode only in Milestone 2)
     const tax = income > 0 ? flatTaxRate * income : 0;
 
     // Step 6: Net cash flow
     const netCashFlow = income - tax - totalExpenses - debtService;
 
-    // Step 8 (growth on opening balances only) before Step 7 year-end flows
+    // Step 8: Growth on opening balances (after start-of-year events) before year-end flows
     const closingBalances: Record<string, number> = {};
     const contributions: Record<string, number> = {};
     const withdrawals: Record<string, number> = {};
+    let totalWithdrawals = 0;
+
     for (const account of plan.accounts) {
       closingBalances[account.id] = (balances[account.id] ?? 0) * (1 + account.expectedReturn);
       contributions[account.id] = 0;
-      withdrawals[account.id] = 0;
+      const startDraw = openingDraws[account.id] ?? 0;
+      withdrawals[account.id] = startDraw;
+      totalWithdrawals += startDraw;
     }
 
     let totalContributions = 0;
-    let totalWithdrawals = 0;
     let unfundedShortfall = 0;
 
     // Step 7: Year-end surplus / shortfall allocation
@@ -168,9 +217,12 @@ export function projectPlan(planInput: PlanInput): ProjectionResult {
 
     balances = closingBalances;
 
+    // Home appreciates at year end on its opening value
+    if (homeValue > 0) {
+      homeValue = homeValue * (1 + plan.assumptions.homeAppreciation);
+    }
+
     // Step 9: Record nominal and real values
-    const mortgageBalance = 0;
-    const homeValue = 0;
     let totalAccountBalance = 0;
     for (const balance of Object.values(balances)) {
       totalAccountBalance += balance;
@@ -184,6 +236,8 @@ export function projectPlan(planInput: PlanInput): ProjectionResult {
       expensesByCategory: deflateRecord(expensesByCategory, deflator),
       totalExpenses: totalExpenses / deflator,
       debtService: debtService / deflator,
+      interestPaid: interestPaid / deflator,
+      principalPaid: principalPaid / deflator,
       contributions: deflateRecord(contributions, deflator),
       totalContributions: totalContributions / deflator,
       withdrawals: deflateRecord(withdrawals, deflator),
@@ -203,6 +257,8 @@ export function projectPlan(planInput: PlanInput): ProjectionResult {
       expensesByCategory,
       totalExpenses,
       debtService,
+      interestPaid,
+      principalPaid,
       contributions,
       totalContributions,
       withdrawals,

@@ -13,6 +13,8 @@ export interface RealYearValues {
   expensesByCategory: Record<string, number>;
   totalExpenses: number;
   debtService: number;
+  interestPaid: number;
+  principalPaid: number;
   contributions: Record<string, number>;
   totalContributions: number;
   withdrawals: Record<string, number>;
@@ -32,6 +34,8 @@ export interface YearRow {
   expensesByCategory: Record<string, number>;
   totalExpenses: number;
   debtService: number;
+  interestPaid: number;
+  principalPaid: number;
   contributions: Record<string, number>;
   totalContributions: number;
   withdrawals: Record<string, number>;

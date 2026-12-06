@@ -1,4 +1,23 @@
 export { NotImplementedError, ValidationError } from "./errors.js";
+export {
+  evaluateHomePurchase,
+  type ActiveMortgage,
+  type HomePurchaseOutcome,
+} from "./events/home-purchase.js";
+export {
+  annualExpenseAmount,
+  computeAnnualExpenses,
+  type AnnualExpensesSummary,
+} from "./expenses.js";
+export {
+  amortizationSchedule,
+  balanceAfter,
+  payment,
+  periodicRate,
+  type AmortizationEntry,
+  type AmortizationOptions,
+  type Compounding,
+} from "./mortgage.js";
 export { projectPlan } from "./projection.js";
 export {
   AccountSchema,
