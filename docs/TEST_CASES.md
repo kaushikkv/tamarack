@@ -382,7 +382,43 @@ For every year: `p5 ≤ p25 ≤ p50 ≤ p75 ≤ p95`. Success probability ∈ [0
 
 ---
 
-## 10. Adding new cases
+## 10. Importers (Milestone 6)
+
+All importer fixtures live in `packages/importers/test/fixtures/` and use 100% synthetic names, institutions, and account identifiers. Imported amounts are exact integer cents (`Number.isInteger`).
+
+### TC-IMP-01 — CSV signed-amount profile execution
+Synthetic chequing CSV (`YYYY-MM-DD`, `amountConvention: "signed"`):
+- Row 1: `2026-01-05`, `Payroll Direct Deposit`, `3250.00` → `+325000` cents, `sourceRowIndex: 1`
+- Row 2: `2026-01-08`, `Maple Leaf Grocers   #42`, `-124.55` → `-12455` cents, `normalizedDescription: "MAPLE LEAF GROCERS #42"`, `sourceRowIndex: 2`
+- Row 3: `2026-01-15`, `Transfer to TFSA`, `-500.00` → `-50000` cents, `kind: "transfer"`, `sourceRowIndex: 3`
+
+### TC-IMP-02 — CSV debit/credit-column profile execution
+Synthetic credit/chequing CSV (`MM/DD/YYYY`, `amountConvention: "debitCredit"`):
+- Row 1: `01/10/2026`, debit `89.99`, credit empty → `date: "2026-01-10"`, `amountCents: -8999`
+- Row 2: `01/12/2026`, debit empty, credit `25.00` → `date: "2026-01-12"`, `amountCents: 2500`
+- Row 3: `01/20/2026`, `Canadian Equity ETF Dist`, debit empty, credit `42.18` → `amountCents: 4218`, `kind: "dividend"`
+
+### TC-IMP-03 — OFX/QFX SGML & XML execution
+Synthetic OFX statement with `<LEDGERBAL><BALAMT>2625.45`:
+- Parses `<STMTTRN>` entries into ISO dates, integer cents (`+325000`, `-12455`, `-50000`), normalized descriptions, `sourceRowIndex`, and `extractedBalances.closingCents = 262545`.
+
+### TC-IMP-04 — Reconciliation pass and blocking mismatch
+- Given `openingCents = 0`, transactions `[+325000, -12455, -50000]` (net `+262545`), `closingCents = 262545` → `status: "reconciled"`, `ok: true`, `discrepancyCents: 0`.
+- Given `closingCents = 262500` → `status: "failed"`, `ok: false`, `discrepancyCents: -45` (blocks import).
+
+### TC-IMP-05 — Deterministic duplicate hash
+- `computeTransactionHash` produces an identical 64-char hex SHA-256 digest for identical `(date, amountCents, normalizedDescription, accountId)` regardless of raw whitespace/casing in description, and distinct digests when any of the 4 fields changes.
+
+### TC-IMP-06 — Redaction before LLM discovery
+- Sample CSV and OFX inputs containing synthetic account numbers (`00123-4567890`, `4500 1111 2222 3333`), emails (`alex.rivera@example.test`), and personal names (`E-TRANSFER TO JORDAN TAYLOR`, `Account Holder: Alex Rivera`) have all sensitive values masked in `redactedPayload` while preserving date and amount structure so `proposeProfile` (via `MockLlmProvider`) returns a valid `InstitutionProfile` and `redactedPromptPreview`.
+
+### TC-IMP-07 — Rule-first categorisation and LLM rule caching
+- Known merchants match regex/keyword rules deterministically without calling `LlmProvider`.
+- Unmatched merchants sent to `proposeCategoriesWithLlm` (redacted, merchant strings only — no amounts or dates) produce rules that match subsequent imports without invoking the LLM again.
+
+---
+
+## 11. Adding new cases
 1. Compute the expected value independently (script or by hand), not from the implementation.
 2. Record inputs, expected values, and the verification status here first.
 3. Then write the test, with the ID at the start of its name.
