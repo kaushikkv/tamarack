@@ -1,6 +1,8 @@
-import { NotImplementedError } from "../errors.js";
+import type { ResolvedTaxRules } from "@tamarack/tax-data";
+import { MissingTaxValueError, ValidationError } from "../errors.js";
 import { amortizationSchedule, type AmortizationEntry } from "../mortgage.js";
-import type { Expense, HomePurchaseEvent } from "../schema.js";
+import type { Expense, HomePurchaseEvent, Province } from "../schema.js";
+import { landTransferTax } from "../tax/index.js";
 import type { Warning } from "../types.js";
 
 export interface ActiveMortgage {
@@ -19,6 +21,8 @@ export interface HomePurchaseOutcome {
   warning?: Warning;
 }
 
+export type TaxRulesLookup = (jurisdiction: string, year: number) => ResolvedTaxRules;
+
 /**
  * Evaluate a home purchase event at the start of `year` against opening account balances.
  * Does not mutate `openingBalances` or the `event` input.
@@ -30,17 +34,30 @@ export function evaluateHomePurchase(
   baseYear: number,
   homeAppreciation: number,
   renewalMortgageRate: number,
+  province: Province,
+  taxRules?: TaxRulesLookup,
 ): HomePurchaseOutcome {
+  const purchasePrice = event.purchasePriceToday * Math.pow(1 + homeAppreciation, year - baseYear);
+
+  let lttAmount: number;
   if (event.closingCosts.landTransferTax === "auto") {
-    throw new NotImplementedError('Land transfer tax "auto"', 3);
+    if (!taxRules) {
+      throw new ValidationError('taxRules provider is required when landTransferTax is "auto"');
+    }
+    const provRules = taxRules(province, year);
+    if (!provRules.landTransferTaxBrackets || provRules.landTransferTaxBrackets.length === 0) {
+      throw new MissingTaxValueError("landTransferTaxBrackets", province, year);
+    }
+    lttAmount = landTransferTax(purchasePrice, provRules.landTransferTaxBrackets);
+  } else {
+    lttAmount = event.closingCosts.landTransferTax;
   }
 
-  const purchasePrice = event.purchasePriceToday * Math.pow(1 + homeAppreciation, year - baseYear);
   const downPayment =
     typeof event.downPaymentAmount === "number"
       ? event.downPaymentAmount
       : purchasePrice * event.downPaymentAmount.percent;
-  const closingCostsTotal = event.closingCosts.landTransferTax + event.closingCosts.other;
+  const closingCostsTotal = lttAmount + event.closingCosts.other;
   const totalCashRequired = downPayment + closingCostsTotal;
 
   // Check total funds available across listed accounts without double-counting duplicate IDs.

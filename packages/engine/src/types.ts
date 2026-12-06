@@ -47,6 +47,8 @@ export interface YearRow {
   netWorth: number;
   taxYearUsed: number;
   taxDataStatus: "final" | "projected";
+  taxYearUsedByJurisdiction: Record<string, number>;
+  taxDataStatusByJurisdiction: Record<string, "final" | "projected">;
   real: RealYearValues;
 }
 

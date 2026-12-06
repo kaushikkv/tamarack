@@ -1,4 +1,5 @@
-import { NotImplementedError, ValidationError } from "./errors.js";
+import type { ResolvedTaxRules } from "@tamarack/tax-data";
+import { MissingTaxValueError, ValidationError } from "./errors.js";
 import { evaluateHomePurchase, type ActiveMortgage } from "./events/home-purchase.js";
 import { computeAnnualExpenses } from "./expenses.js";
 import {
@@ -7,11 +8,19 @@ import {
   type IncomeStream,
   type Plan,
   type PlanInput,
+  type Province,
 } from "./schema.js";
+import { bracketTax, ontarioHealthPremium, ontarioSurtax } from "./tax/index.js";
 import type { ProjectionResult, RealYearValues, Warning, YearRow } from "./types.js";
 
-const ENGINE_VERSION = "0.2.0";
+const ENGINE_VERSION = "0.3.0";
 const MONTHS_PER_YEAR = 12;
+
+export type TaxRulesResolver = (jurisdiction: string, year: number) => ResolvedTaxRules;
+
+export interface ProjectPlanOptions {
+  taxRules?: TaxRulesResolver;
+}
 
 function isIncomeActive(stream: IncomeStream, year: number, retirementYear: number): boolean {
   if (year < stream.startYear) {
@@ -28,14 +37,13 @@ function deflateRecord(record: Record<string, number>, deflator: number): Record
   return result;
 }
 
-function assertMilestone2Support(plan: Plan): void {
-  if (plan.assumptions.taxMode === "canadian") {
-    throw new NotImplementedError("Canadian tax mode", 3);
+function assertProviderRequirements(plan: Plan, options: ProjectPlanOptions): void {
+  if (plan.assumptions.taxMode === "canadian" && !options.taxRules) {
+    throw new ValidationError('taxRules provider is required when taxMode is "canadian"');
   }
-  for (const event of plan.events) {
-    if (event.closingCosts.landTransferTax === "auto") {
-      throw new NotImplementedError('Land transfer tax "auto"', 3);
-    }
+  const needsAutoLtt = plan.events.some((event) => event.closingCosts.landTransferTax === "auto");
+  if (needsAutoLtt && !options.taxRules) {
+    throw new ValidationError('taxRules provider is required when landTransferTax is "auto"');
   }
 }
 
@@ -51,10 +59,81 @@ function parsePlan(input: PlanInput): Plan {
   return parsed.data;
 }
 
+function computeCanadianYearTax(
+  income: number,
+  province: Province,
+  year: number,
+  taxRules: TaxRulesResolver,
+): {
+  tax: number;
+  taxDataStatus: "final" | "projected";
+  taxYearUsedByJurisdiction: Record<string, number>;
+  taxDataStatusByJurisdiction: Record<string, "final" | "projected">;
+} {
+  const fedRules = taxRules("federal", year);
+  const provRules = taxRules(province, year);
+
+  const fedFirstBracket = fedRules.brackets[0];
+  if (!fedFirstBracket) {
+    throw new MissingTaxValueError("brackets", "federal", year);
+  }
+  const provFirstBracket = provRules.brackets[0];
+  if (!provFirstBracket) {
+    throw new MissingTaxValueError("brackets", province, year);
+  }
+  if (!provRules.surtax) {
+    throw new MissingTaxValueError("surtax", province, year);
+  }
+  if (!provRules.healthPremiumTiers || provRules.healthPremiumTiers.length === 0) {
+    throw new MissingTaxValueError("healthPremiumTiers", province, year);
+  }
+
+  const fedBpa = fedRules.values["basicPersonalAmount"];
+  if (fedBpa === undefined) {
+    throw new MissingTaxValueError("values.basicPersonalAmount", "federal", year);
+  }
+  const provBpa = provRules.values["basicPersonalAmount"];
+  if (provBpa === undefined) {
+    throw new MissingTaxValueError("values.basicPersonalAmount", province, year);
+  }
+
+  const taxableIncome = Math.max(0, income);
+  const fedGross = bracketTax(taxableIncome, fedRules.brackets);
+  const fedTax = Math.max(0, fedGross - fedBpa * fedFirstBracket.rate);
+
+  const provGross = bracketTax(taxableIncome, provRules.brackets);
+  const provBasicTax = Math.max(0, provGross - provBpa * provFirstBracket.rate);
+
+  const surtax = ontarioSurtax(provBasicTax, provRules.surtax);
+  const healthPremium = ontarioHealthPremium(taxableIncome, provRules.healthPremiumTiers, {
+    jurisdiction: province,
+    year,
+  });
+
+  const taxDataStatus: "final" | "projected" =
+    fedRules.status === "projected" || provRules.status === "projected" ? "projected" : "final";
+
+  return {
+    tax: fedTax + provBasicTax + surtax + healthPremium,
+    taxDataStatus,
+    taxYearUsedByJurisdiction: {
+      federal: fedRules.anchorYear,
+      [province]: provRules.anchorYear,
+    },
+    taxDataStatusByJurisdiction: {
+      federal: fedRules.status,
+      [province]: provRules.status,
+    },
+  };
+}
+
 /** Run a deterministic annual financial projection for a validated plan. */
-export function projectPlan(planInput: PlanInput): ProjectionResult {
+export function projectPlan(
+  planInput: PlanInput,
+  options: ProjectPlanOptions = {},
+): ProjectionResult {
   const plan = parsePlan(planInput);
-  assertMilestone2Support(plan);
+  assertProviderRequirements(plan, options);
 
   const endYear = plan.person.birthYear + plan.person.endAge;
   const retirementYear = plan.person.birthYear + plan.person.retirementAge;
@@ -91,6 +170,8 @@ export function projectPlan(planInput: PlanInput): ProjectionResult {
         plan.assumptions.baseYear,
         plan.assumptions.homeAppreciation,
         plan.assumptions.mortgageRate,
+        plan.person.province,
+        options.taxRules,
       );
       if (outcome.warning) {
         warnings.push(outcome.warning);
@@ -154,8 +235,25 @@ export function projectPlan(planInput: PlanInput): ProjectionResult {
       mortgageBalance += mortgage.balance;
     }
 
-    // Step 5: Tax (flat mode only in Milestone 2)
-    const tax = income > 0 ? flatTaxRate * income : 0;
+    // Step 5: Tax
+    let tax = 0;
+    let taxDataStatus: "final" | "projected" = "final";
+    let taxYearUsedByJurisdiction: Record<string, number> = {};
+    let taxDataStatusByJurisdiction: Record<string, "final" | "projected"> = {};
+
+    if (plan.assumptions.taxMode === "canadian") {
+      const taxRules = options.taxRules;
+      if (!taxRules) {
+        throw new ValidationError('taxRules provider is required when taxMode is "canadian"');
+      }
+      const computed = computeCanadianYearTax(income, plan.person.province, year, taxRules);
+      tax = computed.tax;
+      taxDataStatus = computed.taxDataStatus;
+      taxYearUsedByJurisdiction = computed.taxYearUsedByJurisdiction;
+      taxDataStatusByJurisdiction = computed.taxDataStatusByJurisdiction;
+    } else {
+      tax = income > 0 ? flatTaxRate * income : 0;
+    }
 
     // Step 6: Net cash flow
     const netCashFlow = income - tax - totalExpenses - debtService;
@@ -269,7 +367,9 @@ export function projectPlan(planInput: PlanInput): ProjectionResult {
       homeValue,
       netWorth,
       taxYearUsed: year,
-      taxDataStatus: "final",
+      taxDataStatus,
+      taxYearUsedByJurisdiction,
+      taxDataStatusByJurisdiction,
       real,
     });
   }

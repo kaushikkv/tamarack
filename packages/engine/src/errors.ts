@@ -21,3 +21,18 @@ export class NotImplementedError extends Error {
     this.milestone = milestone;
   }
 }
+
+/** Error thrown when a required tax rule or value is missing from resolved tax data. */
+export class MissingTaxValueError extends Error {
+  readonly field: string;
+  readonly jurisdiction: string;
+  readonly year: number;
+
+  constructor(field: string, jurisdiction: string, year: number) {
+    super(`Missing required tax value "${field}" in ${year}/${jurisdiction}.json`);
+    this.name = "MissingTaxValueError";
+    this.field = field;
+    this.jurisdiction = jurisdiction;
+    this.year = year;
+  }
+}

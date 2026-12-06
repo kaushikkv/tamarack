@@ -1,4 +1,5 @@
-export { NotImplementedError, ValidationError } from "./errors.js";
+export { MissingTaxValueError, NotImplementedError, ValidationError } from "./errors.js";
+export { bracketTax, landTransferTax, ontarioHealthPremium, ontarioSurtax } from "./tax/index.js";
 export {
   evaluateHomePurchase,
   type ActiveMortgage,
@@ -18,7 +19,7 @@ export {
   type AmortizationOptions,
   type Compounding,
 } from "./mortgage.js";
-export { projectPlan } from "./projection.js";
+export { projectPlan, type ProjectPlanOptions, type TaxRulesResolver } from "./projection.js";
 export {
   AccountSchema,
   AccountTypeSchema,
