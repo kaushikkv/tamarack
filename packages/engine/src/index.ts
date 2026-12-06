@@ -21,6 +21,29 @@ export {
 } from "./mortgage.js";
 export { projectPlan, type ProjectPlanOptions, type TaxRulesResolver } from "./projection.js";
 export {
+  MonteCarloOptionsSchema,
+  runMonteCarlo,
+  type MonteCarloMeta,
+  type MonteCarloOptions,
+  type MonteCarloOptionsInput,
+  type MonteCarloResult,
+  type MonteCarloYearBand,
+} from "./monte-carlo.js";
+export {
+  ALL_WITHDRAWAL_STRATEGIES,
+  compareWithdrawalStrategies,
+  WithdrawalStrategySchema,
+  type WithdrawalOptimizationResult,
+  type WithdrawalStrategy,
+  type WithdrawalStrategyComparison,
+} from "./optimize.js";
+export {
+  mulberry32,
+  sampleAnnualInflation,
+  sampleLognormalReturn,
+  sampleStandardNormal,
+} from "./prng.js";
+export {
   applyScenario,
   diffProjections,
   runScenarios,

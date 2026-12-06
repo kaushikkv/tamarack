@@ -13,13 +13,20 @@ import {
 import { bracketTax, ontarioHealthPremium, ontarioSurtax } from "./tax/index.js";
 import type { ProjectionResult, RealYearValues, Warning, YearRow } from "./types.js";
 
-const ENGINE_VERSION = "0.3.0";
+export const ENGINE_VERSION = "0.3.0";
 const MONTHS_PER_YEAR = 12;
 
 export type TaxRulesResolver = (jurisdiction: string, year: number) => ResolvedTaxRules;
 
 export interface ProjectPlanOptions {
   taxRules?: TaxRulesResolver;
+}
+
+export interface StochasticPathOverrides {
+  /** Per-year (indexed from 0 = startYear) map of accountId -> annual return. */
+  accountReturnsByYear: ReadonlyArray<Record<string, number>>;
+  /** Optional per-year inflation rates (when omitted, uses deterministic plan.assumptions.inflation). */
+  inflationByYear?: ReadonlyArray<number>;
 }
 
 function isIncomeActive(stream: IncomeStream, year: number, retirementYear: number): boolean {
@@ -59,7 +66,7 @@ function parsePlan(input: PlanInput): Plan {
   return parsed.data;
 }
 
-function computeCanadianYearTax(
+export function computeCanadianYearTax(
   income: number,
   province: Province,
   year: number,
@@ -132,6 +139,18 @@ export function projectPlan(
   planInput: PlanInput,
   options: ProjectPlanOptions = {},
 ): ProjectionResult {
+  return runProjectionInternal(planInput, options);
+}
+
+/**
+ * Shared projection runner used by both deterministic `projectPlan` and
+ * `runMonteCarlo` (which supplies per-year stochastic return/inflation overrides).
+ */
+export function runProjectionInternal(
+  planInput: PlanInput,
+  options: ProjectPlanOptions = {},
+  stochastic?: StochasticPathOverrides,
+): ProjectionResult {
   const plan = parsePlan(planInput);
   assertProviderRequirements(plan, options);
 
@@ -152,10 +171,17 @@ export function projectPlan(
   const rows: YearRow[] = [];
   const warnings: Warning[] = [];
   let unfundedWarningEmitted = false;
+  let cumulativeStochasticDeflator = 1;
 
   for (let year = plan.startYear; year <= endYear; year++) {
+    const yearIndex = year - plan.startYear;
     const age = year - plan.person.birthYear;
     const yearsFromBase = year - plan.assumptions.baseYear;
+    const yearReturns = stochastic?.accountReturnsByYear[yearIndex];
+    const yearInflation = stochastic?.inflationByYear?.[yearIndex];
+    if (yearInflation !== undefined && yearIndex > 0) {
+      cumulativeStochasticDeflator *= 1 + yearInflation;
+    }
 
     // Step 1: Activate events at start of year using opening balances
     const openingDraws: Record<string, number> = {};
@@ -265,7 +291,8 @@ export function projectPlan(
     let totalWithdrawals = 0;
 
     for (const account of plan.accounts) {
-      closingBalances[account.id] = (balances[account.id] ?? 0) * (1 + account.expectedReturn);
+      const accountReturn = yearReturns?.[account.id] ?? account.expectedReturn;
+      closingBalances[account.id] = (balances[account.id] ?? 0) * (1 + accountReturn);
       contributions[account.id] = 0;
       const startDraw = openingDraws[account.id] ?? 0;
       withdrawals[account.id] = startDraw;
@@ -327,7 +354,10 @@ export function projectPlan(
     }
     const netWorth = totalAccountBalance + homeValue - mortgageBalance;
 
-    const deflator = Math.pow(1 + plan.assumptions.inflation, yearsFromBase);
+    const deflator =
+      stochastic?.inflationByYear !== undefined
+        ? cumulativeStochasticDeflator
+        : Math.pow(1 + plan.assumptions.inflation, yearsFromBase);
     const real: RealYearValues = {
       income: income / deflator,
       tax: tax / deflator,
