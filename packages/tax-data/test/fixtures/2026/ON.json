@@ -1,0 +1,13 @@
+{
+  "jurisdiction": "ON",
+  "year": 2026,
+  "status": "final",
+  "sources": ["fixture"],
+  "verifiedOn": "2026-01-01",
+  "brackets": [
+    { "upTo": 53891, "rate": 0.0505, "indexation": { "kind": "cpi" } },
+    { "upTo": 150000, "rate": 0.1116, "indexation": { "kind": "fixed" } },
+    { "upTo": 220000, "rate": 0.1216, "indexation": { "kind": "fixed" } },
+    { "upTo": null, "rate": 0.1316 }
+  ]
+}
