@@ -3,11 +3,17 @@ import type {
   Expense,
   HomePurchaseEvent,
   IncomeStream,
+  MonteCarloOptionsInput,
+  MonteCarloResult,
+  MonteCarloYearBand,
   Plan,
   PlanInput,
   ProjectionDiff,
   ProjectionResult,
   Warning,
+  WithdrawalOptimizationResult,
+  WithdrawalStrategy,
+  WithdrawalStrategyComparison,
   YearRow,
 } from "@tamarack/engine";
 import type {
@@ -32,6 +38,9 @@ export type {
   InstitutionProfile,
   InstitutionProfileInput,
   LlmCategorySuggestion,
+  MonteCarloOptionsInput,
+  MonteCarloResult,
+  MonteCarloYearBand,
   Plan,
   PlanInput,
   ProjectionDiff,
@@ -41,6 +50,9 @@ export type {
   RedactedSample,
   TransactionKind,
   Warning,
+  WithdrawalOptimizationResult,
+  WithdrawalStrategy,
+  WithdrawalStrategyComparison,
   YearRow,
 };
 
@@ -180,4 +192,17 @@ export interface CategorizeLlmResponse {
   redactedDescriptions: string[];
   redactedPromptPreview: string;
   savedRules: StoredCategorizationRule[];
+}
+
+export interface MonteCarloResponse {
+  result: MonteCarloResult;
+  taxDataWarnings: TaxDataWarning[];
+  taxDataVersions: Record<string, string>;
+  includeDrafts: boolean;
+}
+
+export interface OptimizeWithdrawalsResponse {
+  result: WithdrawalOptimizationResult;
+  taxDataWarnings: TaxDataWarning[];
+  includeDrafts: boolean;
 }

@@ -17,10 +17,14 @@ import {
   type DatabaseConnection,
 } from "@tamarack/db";
 import {
+  ALL_WITHDRAWAL_STRATEGIES,
   MissingTaxValueError,
+  MonteCarloOptionsSchema,
   NotImplementedError,
   ValidationError,
+  WithdrawalStrategySchema,
   applyScenario,
+  compareWithdrawalStrategies,
   diffProjections,
   projectPlan,
   runScenarios,
@@ -45,6 +49,7 @@ import {
 import Fastify, { type FastifyInstance } from "fastify";
 import { ZodError, z } from "zod";
 import { registerImportRoutes } from "./import-routes.js";
+import { runMonteCarloInWorker } from "./workers/monte-carlo-runner.js";
 
 export interface BuildServerOptions {
   db: DatabaseConnection;
@@ -87,6 +92,18 @@ const CompareBodySchema = z
   .object({
     scenarioIds: z.array(z.string().min(1)).optional(),
     includeDrafts: z.boolean().optional(),
+  })
+  .optional()
+  .default({});
+
+const MonteCarloBodySchema = MonteCarloOptionsSchema.extend({
+  includeDrafts: z.boolean().optional().default(false),
+});
+
+const OptimizeWithdrawalsBodySchema = z
+  .object({
+    strategies: z.array(WithdrawalStrategySchema).min(1).optional(),
+    includeDrafts: z.boolean().optional().default(false),
   })
   .optional()
   .default({});
@@ -383,6 +400,79 @@ export function buildServer(options: BuildServerOptions): FastifyInstance {
       },
       scenarios: runs.scenarios,
       diffs,
+      taxDataWarnings,
+      includeDrafts: needsTaxData ? includeDrafts : false,
+    };
+  });
+
+  app.post<{ Params: { id: string } }>("/api/plans/:id/monte-carlo", async (request) => {
+    const stored = getPlan(db, request.params.id);
+    if (!stored) {
+      throw new NotFoundError("Plan", request.params.id);
+    }
+    const body = parseBody(MonteCarloBodySchema, request.body ?? {});
+    const { includeDrafts, ...mcOptions } = body;
+
+    const needsTaxData = planNeedsTaxRules(stored.plan);
+    let taxDataWarnings: ReadonlyArray<TaxDataWarning> = [];
+    let taxDataVersions: Record<string, string> = {};
+    let taxDataConfig:
+      | {
+          taxDataDir: string;
+          includeDrafts: boolean;
+          inflation: number;
+          indexTaxBrackets: boolean;
+        }
+      | undefined;
+
+    if (needsTaxData) {
+      const built = buildTaxProviderForPlan(stored.plan, taxDataDir, includeDrafts);
+      taxDataWarnings = built.taxDataWarnings;
+      taxDataVersions = built.taxDataVersions;
+      taxDataConfig = {
+        taxDataDir,
+        includeDrafts,
+        inflation: stored.plan.assumptions.inflation ?? 0.02,
+        indexTaxBrackets: stored.plan.assumptions.indexTaxBrackets ?? true,
+      };
+    }
+
+    const result = await runMonteCarloInWorker({
+      plan: stored.plan,
+      options: mcOptions,
+      taxDataConfig,
+    });
+
+    return {
+      result,
+      taxDataWarnings,
+      taxDataVersions,
+      includeDrafts: needsTaxData ? includeDrafts : false,
+    };
+  });
+
+  app.post<{ Params: { id: string } }>("/api/plans/:id/optimize-withdrawals", async (request) => {
+    const stored = getPlan(db, request.params.id);
+    if (!stored) {
+      throw new NotFoundError("Plan", request.params.id);
+    }
+    const body = parseBody(OptimizeWithdrawalsBodySchema, request.body ?? {});
+    const includeDrafts = Boolean(body.includeDrafts);
+    const strategies = body.strategies ?? ALL_WITHDRAWAL_STRATEGIES;
+
+    const needsTaxData = planNeedsTaxRules(stored.plan);
+    let runOptions: ProjectPlanOptions = {};
+    let taxDataWarnings: ReadonlyArray<TaxDataWarning> = [];
+
+    if (needsTaxData) {
+      const built = buildTaxProviderForPlan(stored.plan, taxDataDir, includeDrafts);
+      runOptions = built.options;
+      taxDataWarnings = built.taxDataWarnings;
+    }
+
+    const result = compareWithdrawalStrategies(stored.plan, strategies, runOptions);
+    return {
+      result,
       taxDataWarnings,
       includeDrafts: needsTaxData ? includeDrafts : false,
     };

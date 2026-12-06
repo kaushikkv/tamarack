@@ -453,4 +453,43 @@ describe("Fastify API", () => {
     expect(overrideRes.json().transaction.category).toBe("coffee_shops");
     expect(overrideRes.json().transaction.categoryOverridden).toBe(true);
   });
+
+  it("runs Monte Carlo via worker_threads and withdrawal optimization via /monte-carlo and /optimize-withdrawals", async () => {
+    const app = setupServer(ENGINE_FIXTURES_DIR);
+
+    const createRes = await app.inject({
+      method: "POST",
+      url: "/api/plans",
+      payload: { name: "MC Plan", plan: makeSamplePlan("flat") },
+    });
+    const planId = createRes.json().plan.id as string;
+
+    const mcRes = await app.inject({
+      method: "POST",
+      url: `/api/plans/${planId}/monte-carlo`,
+      payload: {
+        paths: 50,
+        seed: 42,
+        accountVolatilities: { tfsa: 0.15 },
+        inflationVolatility: 0.01,
+      },
+    });
+    expect(mcRes.statusCode).toBe(200);
+    const mcBody = mcRes.json();
+    expect(mcBody.result.meta.seed).toBe(42);
+    expect(mcBody.result.meta.paths).toBe(50);
+    expect(mcBody.result.bands).toHaveLength(3);
+    expect(mcBody.result.successProbability).toBeGreaterThanOrEqual(0);
+    expect(mcBody.result.successProbability).toBeLessThanOrEqual(1);
+
+    const optRes = await app.inject({
+      method: "POST",
+      url: `/api/plans/${planId}/optimize-withdrawals`,
+      payload: {},
+    });
+    expect(optRes.statusCode).toBe(200);
+    const optBody = optRes.json();
+    expect(optBody.result.comparisons).toHaveLength(4);
+    expect(optBody.result.bestByAfterTaxEstate).toBeTruthy();
+  });
 });

@@ -4,6 +4,9 @@ import type {
   ExecuteImportResponse,
   ImportFormat,
   InstitutionProfileInput,
+  MonteCarloOptionsInput,
+  MonteCarloResponse,
+  OptimizeWithdrawalsResponse,
   PlanInput,
   PreviewExecutionResponse,
   ProjectResponse,
@@ -15,6 +18,7 @@ import type {
   StoredPlan,
   StoredScenario,
   StoredTransaction,
+  WithdrawalStrategy,
 } from "./types.js";
 
 export class ApiError extends Error {
@@ -251,4 +255,30 @@ export async function categorizeWithLlmApi(input: {
     method: "POST",
     body: JSON.stringify(input),
   });
+}
+
+export async function runMonteCarloApi(
+  planId: string,
+  options: MonteCarloOptionsInput & { includeDrafts?: boolean },
+): Promise<MonteCarloResponse> {
+  return requestJson<MonteCarloResponse>(
+    `/api/plans/${encodeURIComponent(planId)}/monte-carlo`,
+    {
+      method: "POST",
+      body: JSON.stringify(options),
+    },
+  );
+}
+
+export async function optimizeWithdrawalsApi(
+  planId: string,
+  options: { strategies?: WithdrawalStrategy[]; includeDrafts?: boolean } = {},
+): Promise<OptimizeWithdrawalsResponse> {
+  return requestJson<OptimizeWithdrawalsResponse>(
+    `/api/plans/${encodeURIComponent(planId)}/optimize-withdrawals`,
+    {
+      method: "POST",
+      body: JSON.stringify(options),
+    },
+  );
 }

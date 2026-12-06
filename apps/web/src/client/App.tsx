@@ -8,24 +8,30 @@ import {
   deleteScenario,
   listPlans,
   listScenarios,
+  optimizeWithdrawalsApi,
   projectPlanApi,
+  runMonteCarloApi,
   updatePlan,
   updateScenario,
 } from "./api.js";
 import { ImportView } from "./components/ImportView.js";
+import { MonteCarloView } from "./components/MonteCarloView.js";
 import { PlanEditor } from "./components/PlanEditor.js";
 import { ProjectionView } from "./components/ProjectionView.js";
 import { ScenarioCompareView } from "./components/ScenarioCompareView.js";
 import { makeStarterPlan } from "./starter-plan.js";
 import type {
   CompareResponse,
+  MonteCarloOptionsInput,
+  MonteCarloResponse,
+  OptimizeWithdrawalsResponse,
   Plan,
   ProjectResponse,
   StoredPlan,
   StoredScenario,
 } from "./types.js";
 
-type ActiveTab = "editor" | "projection" | "scenarios" | "import";
+type ActiveTab = "editor" | "projection" | "scenarios" | "montecarlo" | "import";
 
 export function App() {
   const [plans, setPlans] = useState<StoredPlan[]>([]);
@@ -35,6 +41,8 @@ export function App() {
   const [scenarios, setScenarios] = useState<StoredScenario[]>([]);
   const [projection, setProjection] = useState<ProjectResponse | null>(null);
   const [comparison, setComparison] = useState<CompareResponse | null>(null);
+  const [monteCarlo, setMonteCarlo] = useState<MonteCarloResponse | null>(null);
+  const [optimization, setOptimization] = useState<OptimizeWithdrawalsResponse | null>(null);
   const [includeDrafts, setIncludeDrafts] = useState(false);
   const [activeTab, setActiveTab] = useState<ActiveTab>("editor");
   const [busy, setBusy] = useState(false);
@@ -83,6 +91,8 @@ export function App() {
     setDraftPlan(found.plan);
     setProjection(null);
     setComparison(null);
+    setMonteCarlo(null);
+    setOptimization(null);
     try {
       const sc = await listScenarios(found.id);
       setScenarios(sc);
@@ -223,6 +233,34 @@ export function App() {
     }
   }
 
+  async function handleRunMonteCarlo(options: MonteCarloOptionsInput) {
+    if (!activePlanId) return;
+    setBusy(true);
+    setErrorBanner(null);
+    try {
+      const res = await runMonteCarloApi(activePlanId, { ...options, includeDrafts });
+      setMonteCarlo(res);
+    } catch (err) {
+      setErrorBanner(formatError(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleRunOptimization() {
+    if (!activePlanId) return;
+    setBusy(true);
+    setErrorBanner(null);
+    try {
+      const res = await optimizeWithdrawalsApi(activePlanId, { includeDrafts });
+      setOptimization(res);
+    } catch (err) {
+      setErrorBanner(formatError(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <div className="app-shell">
       <div className="disclaimer-banner">
@@ -328,6 +366,13 @@ export function App() {
                 >
                   Scenarios &amp; Rent-vs-Buy
                 </button>
+                <button
+                  className={`tab-btn ${activeTab === "montecarlo" ? "active" : ""}`}
+                  type="button"
+                  onClick={() => setActiveTab("montecarlo")}
+                >
+                  Monte Carlo &amp; Optimization
+                </button>
               </>
             )}
             <button
@@ -372,6 +417,17 @@ export function App() {
               onUpdateScenario={handleUpdateScenario}
               onDeleteScenario={handleDeleteScenario}
               onRunCompare={handleRunCompare}
+            />
+          )}
+
+          {draftPlan && activeTab === "montecarlo" && (
+            <MonteCarloView
+              accounts={draftPlan.accounts}
+              monteCarlo={monteCarlo}
+              optimization={optimization}
+              loading={busy}
+              onRunMonteCarlo={handleRunMonteCarlo}
+              onRunOptimization={handleRunOptimization}
             />
           )}
 
