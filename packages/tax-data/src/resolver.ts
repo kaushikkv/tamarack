@@ -2,6 +2,8 @@ import { NoTaxDataError, TaxDataValidationError } from "./errors.js";
 import type {
   IndexationStrategy,
   ResolvedBracket,
+  ResolvedHealthPremiumTier,
+  ResolvedSurtaxConfig,
   ResolvedTaxRules,
   TaxDataFile,
   TaxDataRegistry,
@@ -180,12 +182,38 @@ function resolveJurisdictionYear(
     for (const [key, entry] of Object.entries(exact.values ?? {})) {
       values[key] = entry.amount;
     }
+    const surtax: ResolvedSurtaxConfig | undefined = exact.surtax
+      ? {
+          threshold1: exact.surtax.threshold1.amount,
+          rate1: exact.surtax.rate1,
+          threshold2: exact.surtax.threshold2.amount,
+          rate2: exact.surtax.rate2,
+        }
+      : undefined;
+    const healthPremiumTiers: ResolvedHealthPremiumTier[] | undefined = exact.healthPremiumTiers
+      ? exact.healthPremiumTiers.map((tier) => ({
+          minIncome: tier.minIncome,
+          upTo: tier.upTo,
+          base: tier.base,
+          rate: tier.rate,
+          cap: tier.cap,
+        }))
+      : undefined;
+    const landTransferTaxBrackets: ResolvedBracket[] | undefined = exact.landTransferTaxBrackets
+      ? exact.landTransferTaxBrackets.map((bracket) => ({
+          upTo: bracket.upTo,
+          rate: bracket.rate,
+        }))
+      : undefined;
     return {
       jurisdiction,
       year,
       status: exact.status,
       anchorYear: exact.year,
       brackets,
+      ...(surtax ? { surtax } : {}),
+      ...(healthPremiumTiers ? { healthPremiumTiers } : {}),
+      ...(landTransferTaxBrackets ? { landTransferTaxBrackets } : {}),
       values,
     };
   }
@@ -216,12 +244,62 @@ function resolveJurisdictionYear(
     values[key] = rollForwardAmount(entry.amount, entry.indexation, anchor.year, year, options);
   }
 
+  const surtax: ResolvedSurtaxConfig | undefined = anchor.surtax
+    ? {
+        threshold1: rollForwardAmount(
+          anchor.surtax.threshold1.amount,
+          anchor.surtax.threshold1.indexation,
+          anchor.year,
+          year,
+          options,
+        ),
+        rate1: anchor.surtax.rate1,
+        threshold2: rollForwardAmount(
+          anchor.surtax.threshold2.amount,
+          anchor.surtax.threshold2.indexation,
+          anchor.year,
+          year,
+          options,
+        ),
+        rate2: anchor.surtax.rate2,
+      }
+    : undefined;
+
+  const healthPremiumTiers: ResolvedHealthPremiumTier[] | undefined = anchor.healthPremiumTiers
+    ? anchor.healthPremiumTiers.map((tier) => ({
+        minIncome:
+          tier.minIncome === 0
+            ? 0
+            : rollForwardAmount(tier.minIncome, tier.indexation, anchor.year, year, options),
+        upTo:
+          tier.upTo === null
+            ? null
+            : rollForwardAmount(tier.upTo, tier.indexation, anchor.year, year, options),
+        base: tier.base,
+        rate: tier.rate,
+        cap: tier.cap,
+      }))
+    : undefined;
+
+  const landTransferTaxBrackets: ResolvedBracket[] | undefined = anchor.landTransferTaxBrackets
+    ? anchor.landTransferTaxBrackets.map((bracket) => ({
+        upTo:
+          bracket.upTo === null
+            ? null
+            : rollForwardAmount(bracket.upTo, bracket.indexation, anchor.year, year, options),
+        rate: bracket.rate,
+      }))
+    : undefined;
+
   return {
     jurisdiction,
     year,
     status: "projected",
     anchorYear: anchor.year,
     brackets,
+    ...(surtax ? { surtax } : {}),
+    ...(healthPremiumTiers ? { healthPremiumTiers } : {}),
+    ...(landTransferTaxBrackets ? { landTransferTaxBrackets } : {}),
     values,
   };
 }

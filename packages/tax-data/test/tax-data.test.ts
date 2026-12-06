@@ -269,8 +269,6 @@ describe("Milestone 3A: tax-data loader and rollforward", () => {
 
     const withDrafts = loadTaxData(REPO_TAX_DATA_DIR, { includeDrafts: true });
     expect(withDrafts.filesByJurisdiction["federal"]?.[0]?.year).toBe(2026);
-    expect(withDrafts.filesByJurisdiction["ON"]?.[0]?.values?.["surtaxThreshold1"]?.amount).toBe(
-      5818,
-    );
+    expect(withDrafts.filesByJurisdiction["ON"]?.[0]?.surtax?.threshold1.amount).toBe(5818);
   });
 });

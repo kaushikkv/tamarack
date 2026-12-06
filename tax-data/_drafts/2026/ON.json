@@ -1,5 +1,5 @@
 {
-  "_note": "DRAFT: Unverified 2026 Ontario brackets and surtax thresholds from docs/TEST_CASES.md section 6. A human must verify against official Ontario Ministry of Finance sources and set status/sources/verifiedOn before moving to tax-data/2026/.",
+  "_note": "DRAFT: Unverified 2026 Ontario brackets, surtax, partial healthPremiumTiers (20k-48k tiers not in TEST_CASES.md and must be verified), unverified landTransferTaxBrackets, and unverified basicPersonalAmount (12989) from docs/TEST_CASES.md sections 6-7. Human maintainer must verify all items before moving to tax-data/2026/.",
   "jurisdiction": "ON",
   "year": 2026,
   "status": "projected",
@@ -12,10 +12,54 @@
     { "upTo": 220000, "rate": 0.1216, "indexation": { "kind": "fixed" } },
     { "upTo": null, "rate": 0.1316 }
   ],
+  "surtax": {
+    "threshold1": { "amount": 5818, "indexation": { "kind": "cpi" } },
+    "rate1": 0.2,
+    "threshold2": { "amount": 7446, "indexation": { "kind": "cpi" } },
+    "rate2": 0.36
+  },
+  "healthPremiumTiers": [
+    {
+      "minIncome": 0,
+      "upTo": 20000,
+      "base": 0,
+      "rate": 0,
+      "cap": 0,
+      "indexation": { "kind": "fixed" }
+    },
+    {
+      "minIncome": 48000,
+      "upTo": 72000,
+      "base": 450,
+      "rate": 0.25,
+      "cap": 600,
+      "indexation": { "kind": "fixed" }
+    },
+    {
+      "minIncome": 72000,
+      "upTo": 200000,
+      "base": 600,
+      "rate": 0.25,
+      "cap": 750,
+      "indexation": { "kind": "fixed" }
+    },
+    {
+      "minIncome": 200000,
+      "upTo": null,
+      "base": 900,
+      "rate": 0,
+      "cap": 900,
+      "indexation": { "kind": "fixed" }
+    }
+  ],
+  "landTransferTaxBrackets": [
+    { "upTo": 55000, "rate": 0.005, "indexation": { "kind": "fixed" } },
+    { "upTo": 250000, "rate": 0.01, "indexation": { "kind": "fixed" } },
+    { "upTo": 400000, "rate": 0.015, "indexation": { "kind": "fixed" } },
+    { "upTo": 2000000, "rate": 0.02, "indexation": { "kind": "fixed" } },
+    { "upTo": null, "rate": 0.025 }
+  ],
   "values": {
-    "surtaxThreshold1": { "amount": 5818, "indexation": { "kind": "cpi" } },
-    "surtaxRate1": { "amount": 0.2, "indexation": { "kind": "fixed" } },
-    "surtaxThreshold2": { "amount": 7446, "indexation": { "kind": "cpi" } },
-    "surtaxRate2": { "amount": 0.36, "indexation": { "kind": "fixed" } }
+    "basicPersonalAmount": { "amount": 12989, "indexation": { "kind": "cpi" } }
   }
 }

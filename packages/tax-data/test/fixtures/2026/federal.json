@@ -8,5 +8,8 @@
     { "upTo": 58523, "rate": 0.14, "indexation": { "kind": "cpi" } },
     { "upTo": 117045, "rate": 0.205, "indexation": { "kind": "cpi" } },
     { "upTo": null, "rate": 0.26 }
-  ]
+  ],
+  "values": {
+    "basicPersonalAmount": { "amount": 16452, "indexation": { "kind": "cpi" } }
+  }
 }

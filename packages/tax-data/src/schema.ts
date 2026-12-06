@@ -74,6 +74,24 @@ export const IndexedValueSchema = z.object({
 });
 export type IndexedValue = z.infer<typeof IndexedValueSchema>;
 
+export const SurtaxConfigSchema = z.object({
+  threshold1: IndexedValueSchema,
+  rate1: z.number().finite().min(0).max(1),
+  threshold2: IndexedValueSchema,
+  rate2: z.number().finite().min(0).max(1),
+});
+export type SurtaxConfig = z.infer<typeof SurtaxConfigSchema>;
+
+export const HealthPremiumTierSchema = z.object({
+  minIncome: z.number().finite().min(0),
+  upTo: z.number().finite().positive().nullable(),
+  base: z.number().finite().min(0),
+  rate: z.number().finite().min(0).max(1),
+  cap: z.number().finite().min(0),
+  indexation: IndexationStrategySchema.optional(),
+});
+export type HealthPremiumTier = z.infer<typeof HealthPremiumTierSchema>;
+
 export const VerifiedOnSchema = z.union([
   z.literal("TODO"),
   z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'verifiedOn must be formatted as YYYY-MM-DD or "TODO"'),
@@ -87,6 +105,9 @@ export const TaxDataFileSchema = z.object({
   verifiedOn: VerifiedOnSchema,
   _note: z.string().optional(),
   brackets: BracketsArraySchema.optional(),
+  surtax: SurtaxConfigSchema.optional(),
+  healthPremiumTiers: z.array(HealthPremiumTierSchema).min(1).optional(),
+  landTransferTaxBrackets: BracketsArraySchema.optional(),
   values: z.record(z.string(), IndexedValueSchema).optional(),
 });
 export type TaxDataFile = z.infer<typeof TaxDataFileSchema>;
@@ -96,12 +117,30 @@ export interface ResolvedBracket {
   rate: number;
 }
 
+export interface ResolvedSurtaxConfig {
+  threshold1: number;
+  rate1: number;
+  threshold2: number;
+  rate2: number;
+}
+
+export interface ResolvedHealthPremiumTier {
+  minIncome: number;
+  upTo: number | null;
+  base: number;
+  rate: number;
+  cap: number;
+}
+
 export interface ResolvedTaxRules {
   jurisdiction: string;
   year: number;
   status: "final" | "projected";
   anchorYear: number;
   brackets: ResolvedBracket[];
+  surtax?: ResolvedSurtaxConfig;
+  healthPremiumTiers?: ResolvedHealthPremiumTier[];
+  landTransferTaxBrackets?: ResolvedBracket[];
   values: Record<string, number>;
 }
 
