@@ -212,6 +212,10 @@ importers:
       zod:
         specifier: ^3.24.2
         version: 3.25.76
+    devDependencies:
+      '@tamarack/tax-data':
+        specifier: workspace:*
+        version: link:../tax-data
 
   packages/tax-data:
     dependencies:

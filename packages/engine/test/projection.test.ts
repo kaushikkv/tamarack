@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  NotImplementedError,
   ValidationError,
   projectPlan,
   type Plan,
@@ -368,11 +367,11 @@ describe("Milestone 1: safety and validation", () => {
     expect(result.rows.length).toBe(2085 - 2026 + 1);
   });
 
-  it("throws NotImplementedError for Milestone 3+ features", () => {
+  it("throws ValidationError when taxMode is canadian without taxRules provider", () => {
     const canadianTaxPlan = makePlan({
       assumptions: { taxMode: "canadian" },
     });
-    expect(() => projectPlan(canadianTaxPlan)).toThrow(NotImplementedError);
+    expect(() => projectPlan(canadianTaxPlan)).toThrow(ValidationError);
   });
 
   it("throws ValidationError on invalid plan inputs", () => {

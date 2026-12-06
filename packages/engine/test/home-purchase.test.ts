@@ -1,5 +1,9 @@
+import { resolve } from "node:path";
+import { createTaxRulesProvider, loadTaxData } from "@tamarack/tax-data";
 import { describe, expect, it } from "vitest";
-import { NotImplementedError, projectPlan, type Plan, type YearRow } from "../src/index.js";
+import { ValidationError, projectPlan, type Plan, type YearRow } from "../src/index.js";
+
+const ENGINE_FIXTURES_DIR = resolve(import.meta.dirname, "fixtures");
 
 function makeRentBuyPlan(
   overrides: {
@@ -172,8 +176,17 @@ describe("Milestone 2: home purchase events", () => {
     }
   });
 
-  it('throws NotImplementedError when landTransferTax is "auto"', () => {
+  it('computes Ontario land transfer tax when landTransferTax is "auto"', () => {
+    const registry = loadTaxData(ENGINE_FIXTURES_DIR);
+    const taxRules = createTaxRulesProvider(registry, { inflation: 0.02 });
     const plan = makeRentBuyPlan({ landTransferTax: "auto" });
-    expect(() => projectPlan(plan)).toThrow(NotImplementedError);
+
+    const result = projectPlan(plan, { taxRules });
+    const y2026 = rowFor(result.rows, 2026);
+
+    // 800k purchase: 160k down payment + 12,475 LTT = 172,475 drawn; 200k - 172,475 + 49,332.74 = 76,857.74
+    expect(y2026.accountBalances["cash"]).toBeCloseTo(76_857.74, 2);
+
+    expect(() => projectPlan(plan)).toThrow(ValidationError);
   });
 });
