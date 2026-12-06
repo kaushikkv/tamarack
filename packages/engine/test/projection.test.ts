@@ -368,72 +368,11 @@ describe("Milestone 1: safety and validation", () => {
     expect(result.rows.length).toBe(2085 - 2026 + 1);
   });
 
-  it("throws NotImplementedError for Milestone 2+ features", () => {
+  it("throws NotImplementedError for Milestone 3+ features", () => {
     const canadianTaxPlan = makePlan({
       assumptions: { taxMode: "canadian" },
     });
     expect(() => projectPlan(canadianTaxPlan)).toThrow(NotImplementedError);
-
-    const annualExpensePlan = makePlan({
-      expenses: [
-        {
-          id: "exp-1",
-          name: "Travel",
-          category: "travel",
-          amountToday: 6_000,
-          frequency: { kind: "annual", month: 7 },
-          inflationRate: 0.02,
-        },
-      ],
-    });
-    expect(() => projectPlan(annualExpensePlan)).toThrow(NotImplementedError);
-
-    const everyNYearsExpensePlan = makePlan({
-      expenses: [
-        {
-          id: "exp-2",
-          name: "Car",
-          category: "transport",
-          amountToday: 30_000,
-          frequency: { kind: "everyNYears", n: 3, firstYear: 2028, month: 6 },
-          inflationRate: 0.02,
-        },
-      ],
-    });
-    expect(() => projectPlan(everyNYearsExpensePlan)).toThrow(NotImplementedError);
-
-    const homeEventPlan = makePlan({
-      events: [
-        {
-          id: "evt-1",
-          type: "homePurchase",
-          year: 2028,
-          closeMonth: 1,
-          purchasePriceToday: 800_000,
-          downPaymentFrom: ["A"],
-          downPaymentAmount: { percent: 0.2 },
-          mortgage: {
-            nominalRate: 0.05,
-            amortizationYears: 25,
-            termYears: 5,
-            compounding: "semiAnnual",
-          },
-          endsExpenseIds: [],
-          newExpenses: [],
-          closingCosts: { landTransferTax: "auto", other: 0 },
-        },
-      ],
-      accounts: [
-        {
-          id: "A",
-          name: "Account A",
-          type: "savings",
-          openingBalance: 200_000,
-          expectedReturn: 0.02,
-        },
-      ],
-    });
-    expect(() => projectPlan(homeEventPlan)).toThrow(NotImplementedError);
   });
 
   it("throws ValidationError on invalid plan inputs", () => {
