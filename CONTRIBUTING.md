@@ -24,6 +24,19 @@ Thank you for contributing to Tamarack! Before making changes, please read [AGEN
 
 ---
 
+## Pull Request Guidelines
+
+1. **Fork & branch**: Create a focused branch from `main` (one logical feature, bugfix, or tax-data update per PR).
+2. **Pre-PR checklist**:
+   - `pnpm test`, `pnpm lint`, and `pnpm build` all pass with zero errors.
+   - New engine or tax logic includes known-answer tests in `docs/TEST_CASES.md` (with `TC-...` IDs in Vitest names).
+   - `packages/engine` remains 100% pure (no `node:fs`, `node:net`, `node:worker_threads`, `fetch`, DB, or `process.env`).
+   - All fixtures and examples are 100% synthetic; no `data/`, `.env`, or `*.sqlite` files are included.
+   - Docs (`README.md`, `docs/SPEC.md`) are updated if behaviour, env vars, or schemas changed.
+3. **Describe your changes**: Summarize what changed, list passing `TC-*` test IDs, and note any open questions in `docs/QUESTIONS.md`.
+
+---
+
 ## Annual Tax-Data Update Checklist (`docs/SPEC.md` §17)
 
 When a new tax year is published by the CRA and provincial Ministries of Finance:
