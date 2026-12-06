@@ -1,0 +1,52 @@
+{
+  "jurisdiction": "federal",
+  "year": 2026,
+  "status": "final",
+  "sources": [
+    "https://www.canada.ca/en/revenue-agency/services/tax/individuals/tax-rates-brackets/current-year.html",
+    "https://www.canada.ca/en/revenue-agency/services/forms-publications/payroll/t4032-payroll-deductions-tables/t4032on-jan/t4032on-january-general-information.html"
+  ],
+  "verifiedOn": "2026-12-06",
+  "brackets": [
+    {
+      "upTo": 58523,
+      "rate": 0.14,
+      "indexation": {
+        "kind": "cpi"
+      }
+    },
+    {
+      "upTo": 117045,
+      "rate": 0.205,
+      "indexation": {
+        "kind": "cpi"
+      }
+    },
+    {
+      "upTo": 181440,
+      "rate": 0.26,
+      "indexation": {
+        "kind": "cpi"
+      }
+    },
+    {
+      "upTo": 258482,
+      "rate": 0.29,
+      "indexation": {
+        "kind": "cpi"
+      }
+    },
+    {
+      "upTo": null,
+      "rate": 0.33
+    }
+  ],
+  "values": {
+    "basicPersonalAmount": {
+      "amount": 16452,
+      "indexation": {
+        "kind": "cpi"
+      }
+    }
+  }
+}

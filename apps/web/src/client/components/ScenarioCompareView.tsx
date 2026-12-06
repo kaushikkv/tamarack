@@ -42,9 +42,22 @@ export function ScenarioCompareView({
   onDeleteScenario,
   onRunCompare,
 }: ScenarioCompareViewProps) {
-  const [newName, setNewName] = useState("Buy a home (Rent vs Buy)");
+  const baseHasHomePurchase = basePlan.events.some((e) => e.type === "homePurchase");
+  const baseBuyYears = basePlan.events
+    .filter((e) => e.type === "homePurchase")
+    .map((e) => e.year)
+    .join(", ");
+  const baseModeLabel = baseHasHomePurchase ? `Buy (${baseBuyYears})` : "Rent";
+
+  const [newName, setNewName] = useState(() =>
+    baseHasHomePurchase ? "Keep Renting (No Home Purchase)" : "Buy a home (Rent vs Buy)",
+  );
   const [newOverridesText, setNewOverridesText] = useState(() =>
-    JSON.stringify(makeRentVsBuyOverride(basePlan), null, 2),
+    JSON.stringify(
+      baseHasHomePurchase ? { events: [] } : makeRentVsBuyOverride(basePlan),
+      null,
+      2,
+    ),
   );
   const [jsonError, setJsonError] = useState<string | null>(null);
   const [selectedScenarioId, setSelectedScenarioId] = useState<string>("");
@@ -88,8 +101,11 @@ export function ScenarioCompareView({
     };
   }
 
-  function applyPreset(preset: "rentVsBuy" | "higherIncome") {
-    if (preset === "rentVsBuy") {
+  function applyPreset(preset: "rentVsBuy" | "keepRenting" | "higherIncome") {
+    if (preset === "keepRenting") {
+      setNewName("Keep Renting (No Home Purchase)");
+      setNewOverridesText(JSON.stringify({ events: [] }, null, 2));
+    } else if (preset === "rentVsBuy") {
       setNewName("Buy a home (Rent vs Buy)");
       setNewOverridesText(JSON.stringify(makeRentVsBuyOverride(basePlan), null, 2));
     } else {
@@ -237,10 +253,22 @@ export function ScenarioCompareView({
 
         <div className="card">
           <h3>Create Scenario</h3>
+          <div className="alert info" style={{ marginBottom: 10 }}>
+            <strong>Current Base Plan:</strong> {baseModeLabel}
+            {baseHasHomePurchase
+              ? " — your base plan already includes a home purchase. Use \"Keep Renting\" below to compare buying vs. renting."
+              : " — your base plan has no home purchase (renting). Use \"Buy a Home\" below to compare renting vs. buying."}
+          </div>
           <div className="inline-controls" style={{ marginBottom: 10 }}>
-            <button className="btn" type="button" onClick={() => applyPreset("rentVsBuy")}>
-              Preset: Rent vs Buy
-            </button>
+            {baseHasHomePurchase ? (
+              <button className="btn" type="button" onClick={() => applyPreset("keepRenting")}>
+                Preset: Keep Renting
+              </button>
+            ) : (
+              <button className="btn" type="button" onClick={() => applyPreset("rentVsBuy")}>
+                Preset: Buy a Home (Rent vs Buy)
+              </button>
+            )}
             <button className="btn" type="button" onClick={() => applyPreset("higherIncome")}>
               Preset: Higher Income
             </button>
@@ -292,7 +320,7 @@ export function ScenarioCompareView({
                 <thead>
                   <tr>
                     <th>Metric</th>
-                    <th>Base Plan</th>
+                    <th>Base Plan ({baseModeLabel})</th>
                     <th>{activeScenario.name}</th>
                     <th>Delta (Scenario − Base)</th>
                   </tr>
@@ -349,7 +377,7 @@ export function ScenarioCompareView({
                     <Line
                       type="monotone"
                       dataKey="baseNetWorth"
-                      name="Base Net Worth"
+                      name={`Base (${baseModeLabel})`}
                       stroke="#526358"
                       dot={false}
                     />

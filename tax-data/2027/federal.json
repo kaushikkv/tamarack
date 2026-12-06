@@ -1,0 +1,51 @@
+{
+    "jurisdiction": "federal",
+    "year": 2027,
+    "status": "final",
+    "sources": [
+        "https://www.canada.ca/en/revenue-agency/services/forms-publications/payroll/t4127-payroll-deductions-formulas/t4127-jan/t4127-jan-payroll-deductions-formulas-computer-programs.html"
+    ],
+    "verifiedOn": "2026-12-06",
+    "brackets": [
+        {
+            "upTo": 60044,
+            "rate": 0.14,
+            "indexation": {
+                "kind": "cpi"
+            }
+        },
+        {
+            "upTo": 120088,
+            "rate": 0.205,
+            "indexation": {
+                "kind": "cpi"
+            }
+        },
+        {
+            "upTo": 186157,
+            "rate": 0.26,
+            "indexation": {
+                "kind": "cpi"
+            }
+        },
+        {
+            "upTo": 265203,
+            "rate": 0.29,
+            "indexation": {
+                "kind": "cpi"
+            }
+        },
+        {
+            "upTo": null,
+            "rate": 0.33
+        }
+    ],
+    "values": {
+        "basicPersonalAmount": {
+            "amount": 16879,
+            "indexation": {
+                "kind": "cpi"
+            }
+        }
+    }
+}

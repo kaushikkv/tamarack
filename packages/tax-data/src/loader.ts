@@ -66,7 +66,14 @@ export function loadTaxData(dir: string, options: LoadTaxDataOptions = {}): TaxD
   loadYearFolders(dir, false, files);
 
   if (options.includeDrafts) {
-    loadYearFolders(join(dir, "_drafts"), true, files);
+    const finalKeys = new Set(files.map((f) => `${f.jurisdiction}:${f.year}`));
+    const draftFiles: TaxDataFile[] = [];
+    loadYearFolders(join(dir, "_drafts"), true, draftFiles);
+    for (const draft of draftFiles) {
+      if (!finalKeys.has(`${draft.jurisdiction}:${draft.year}`)) {
+        files.push(draft);
+      }
+    }
   }
 
   return buildRegistry(files);

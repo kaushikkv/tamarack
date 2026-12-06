@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { openDatabase } from "@tamarack/db";
@@ -12,7 +12,6 @@ import { afterEach, describe, expect, it } from "vitest";
 import { buildServer } from "../src/server/app.js";
 
 const ENGINE_FIXTURES_DIR = resolve(import.meta.dirname, "../../../packages/engine/test/fixtures");
-const REPO_TAX_DATA_DIR = resolve(import.meta.dirname, "../../../tax-data");
 
 function makeSamplePlan(taxMode: "flat" | "canadian" = "flat"): PlanInput {
   return {
@@ -240,7 +239,44 @@ describe("Fastify API", () => {
   });
 
   it("ignores _drafts unless includeDrafts is explicitly requested for Canadian mode", async () => {
-    const app = setupServer(REPO_TAX_DATA_DIR);
+    const tempTaxDir = mkdtempSync(join(tmpdir(), "tamarack-drafts-only-"));
+    const draft2026Dir = join(tempTaxDir, "_drafts", "2026");
+    mkdirSync(draft2026Dir, { recursive: true });
+    writeFileSync(
+      join(draft2026Dir, "federal.json"),
+      JSON.stringify({
+        jurisdiction: "federal",
+        year: 2026,
+        status: "projected",
+        sources: [],
+        verifiedOn: "TODO",
+        brackets: [{ upTo: null, rate: 0.14 }],
+        values: { basicPersonalAmount: { amount: 16452 } },
+      }),
+    );
+    writeFileSync(
+      join(draft2026Dir, "ON.json"),
+      JSON.stringify({
+        jurisdiction: "ON",
+        year: 2026,
+        status: "projected",
+        sources: [],
+        verifiedOn: "TODO",
+        brackets: [{ upTo: null, rate: 0.0505 }],
+        surtax: {
+          threshold1: { amount: 5818 },
+          rate1: 0.2,
+          threshold2: { amount: 7446 },
+          rate2: 0.36,
+        },
+        healthPremiumTiers: [{ minIncome: 0, upTo: null, base: 0, rate: 0, cap: 0 }],
+        values: { basicPersonalAmount: { amount: 12989 } },
+      }),
+    );
+    closers.push(async () => {
+      rmSync(tempTaxDir, { recursive: true, force: true });
+    });
+    const app = setupServer(tempTaxDir);
 
     const cadCreate = await app.inject({
       method: "POST",

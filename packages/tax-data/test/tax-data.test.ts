@@ -1,4 +1,6 @@
-import { resolve } from "node:path";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   NoTaxDataError,
@@ -264,11 +266,55 @@ describe("Milestone 3A: tax-data loader and rollforward", () => {
   });
 
   it("ignores _drafts by default and loads drafts when includeDrafts is true", () => {
-    const withoutDrafts = loadTaxData(REPO_TAX_DATA_DIR);
-    expect(Object.keys(withoutDrafts.filesByJurisdiction)).toHaveLength(0);
+    const tempDir = mkdtempSync(join(tmpdir(), "tamarack-taxdata-drafts-"));
+    try {
+      const draft2026 = join(tempDir, "_drafts", "2026");
+      mkdirSync(draft2026, { recursive: true });
+      writeFileSync(
+        join(draft2026, "federal.json"),
+        JSON.stringify({
+          jurisdiction: "federal",
+          year: 2026,
+          status: "projected",
+          sources: [],
+          verifiedOn: "TODO",
+          brackets: [{ upTo: 58523, rate: 0.14 }, { upTo: null, rate: 0.205 }],
+          values: { basicPersonalAmount: { amount: 16452 } },
+        }),
+      );
+      writeFileSync(
+        join(draft2026, "ON.json"),
+        JSON.stringify({
+          jurisdiction: "ON",
+          year: 2026,
+          status: "projected",
+          sources: [],
+          verifiedOn: "TODO",
+          brackets: [{ upTo: 53891, rate: 0.0505 }, { upTo: null, rate: 0.0915 }],
+          surtax: {
+            threshold1: { amount: 5818 },
+            rate1: 0.2,
+            threshold2: { amount: 7446 },
+            rate2: 0.36,
+          },
+        }),
+      );
 
-    const withDrafts = loadTaxData(REPO_TAX_DATA_DIR, { includeDrafts: true });
-    expect(withDrafts.filesByJurisdiction["federal"]?.[0]?.year).toBe(2026);
-    expect(withDrafts.filesByJurisdiction["ON"]?.[0]?.surtax?.threshold1.amount).toBe(5818);
+      const withoutDrafts = loadTaxData(tempDir);
+      expect(Object.keys(withoutDrafts.filesByJurisdiction)).toHaveLength(0);
+
+      const withDrafts = loadTaxData(tempDir, { includeDrafts: true });
+      expect(withDrafts.filesByJurisdiction["federal"]?.[0]?.year).toBe(2026);
+      expect(withDrafts.filesByJurisdiction["ON"]?.[0]?.surtax?.threshold1.amount).toBe(5818);
+    } finally {
+      rmSync(tempDir, { recursive: true, force: true });
+    }
+  });
+
+  it("loads verified tax-data/2026 files without drafts", () => {
+    const registry = loadTaxData(REPO_TAX_DATA_DIR);
+    expect(registry.filesByJurisdiction["federal"]?.[0]?.year).toBe(2026);
+    expect(registry.filesByJurisdiction["ON"]?.[0]?.year).toBe(2026);
+    expect(registry.filesByJurisdiction["limits"]?.[0]?.year).toBe(2026);
   });
 });

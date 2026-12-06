@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from "react";
 import type { Account, Expense, HomePurchaseEvent, IncomeStream, Plan } from "../types.js";
 
 interface PlanEditorProps {
@@ -26,6 +27,96 @@ function parseCsvIds(text: string): string[] {
     .split(",")
     .map((part) => part.trim())
     .filter((part) => part.length > 0);
+}
+
+interface CsvIdInputProps {
+  id?: string;
+  values: ReadonlyArray<string>;
+  placeholder?: string;
+  onChangeValues: (next: string[]) => void;
+}
+
+/**
+ * Preserves trailing commas and whitespace while typing comma-separated IDs,
+ * syncing only when `values` changes externally (e.g. switching plans).
+ */
+function CsvIdInput({ id, values, placeholder, onChangeValues }: CsvIdInputProps) {
+  const canonical = values.join(", ");
+  const [text, setText] = useState(canonical);
+  const lastEmittedRef = useRef(canonical);
+
+  useEffect(() => {
+    if (canonical !== lastEmittedRef.current) {
+      lastEmittedRef.current = canonical;
+      setText(canonical);
+    }
+  }, [canonical]);
+
+  return (
+    <input
+      id={id}
+      value={text}
+      placeholder={placeholder}
+      onChange={(e) => {
+        const nextText = e.target.value;
+        const parsed = parseCsvIds(nextText);
+        lastEmittedRef.current = parsed.join(", ");
+        setText(nextText);
+        onChangeValues(parsed);
+      }}
+    />
+  );
+}
+
+interface LandTransferTaxInputProps {
+  value: "auto" | number;
+  onChangeValue: (next: "auto" | number) => void;
+}
+
+/** Allows typing "auto" or a dollar amount without clobbering intermediate keystrokes. */
+function LandTransferTaxInput({ value, onChangeValue }: LandTransferTaxInputProps) {
+  const [text, setText] = useState(String(value));
+  const lastEmittedRef = useRef<"auto" | number>(value);
+
+  useEffect(() => {
+    if (value !== lastEmittedRef.current) {
+      lastEmittedRef.current = value;
+      setText(String(value));
+    }
+  }, [value]);
+
+  return (
+    <input
+      value={text}
+      placeholder='e.g. "auto" or 0'
+      onChange={(e) => {
+        const nextText = e.target.value;
+        setText(nextText);
+        const trimmed = nextText.trim();
+        if (trimmed === "auto") {
+          lastEmittedRef.current = "auto";
+          onChangeValue("auto");
+        } else if (trimmed !== "" && Number.isFinite(Number(trimmed)) && Number(trimmed) >= 0) {
+          const num = Number(trimmed);
+          lastEmittedRef.current = num;
+          onChangeValue(num);
+        }
+      }}
+      onBlur={() => {
+        const trimmed = text.trim();
+        if (trimmed === "auto") {
+          lastEmittedRef.current = "auto";
+          onChangeValue("auto");
+        } else {
+          const num = Number(trimmed);
+          const valid = trimmed !== "" && Number.isFinite(num) && num >= 0 ? num : 0;
+          lastEmittedRef.current = valid;
+          setText(String(valid));
+          onChangeValue(valid);
+        }
+      }}
+    />
+  );
 }
 
 export function PlanEditor({
@@ -351,15 +442,16 @@ export function PlanEditor({
           <div className="form-grid">
             <div className="field">
               <label htmlFor="surplus-priority">Surplus Priority (account IDs)</label>
-              <input
+              <CsvIdInput
                 id="surplus-priority"
-                value={plan.cashFlow.surplusPriority.join(", ")}
-                onChange={(e) =>
+                values={plan.cashFlow.surplusPriority}
+                placeholder="e.g. tfsa, fhsa, rrsp, nonreg"
+                onChangeValues={(next) =>
                   onChangePlan({
                     ...plan,
                     cashFlow: {
                       ...plan.cashFlow,
-                      surplusPriority: parseCsvIds(e.target.value),
+                      surplusPriority: next,
                     },
                   })
                 }
@@ -367,15 +459,16 @@ export function PlanEditor({
             </div>
             <div className="field">
               <label htmlFor="shortfall-priority">Shortfall Priority (account IDs)</label>
-              <input
+              <CsvIdInput
                 id="shortfall-priority"
-                value={plan.cashFlow.shortfallPriority.join(", ")}
-                onChange={(e) =>
+                values={plan.cashFlow.shortfallPriority}
+                placeholder="e.g. nonreg, tfsa, rrsp"
+                onChangeValues={(next) =>
                   onChangePlan({
                     ...plan,
                     cashFlow: {
                       ...plan.cashFlow,
-                      shortfallPriority: parseCsvIds(e.target.value),
+                      shortfallPriority: next,
                     },
                   })
                 }
@@ -833,12 +926,13 @@ export function PlanEditor({
               </div>
               <div className="field">
                 <label>Down Payment From (IDs)</label>
-                <input
-                  value={event.downPaymentFrom.join(", ")}
-                  onChange={(e) =>
+                <CsvIdInput
+                  values={event.downPaymentFrom}
+                  placeholder="e.g. fhsa, tfsa, cash"
+                  onChangeValues={(next) =>
                     updateEvent(idx, {
                       ...event,
-                      downPaymentFrom: parseCsvIds(e.target.value),
+                      downPaymentFrom: next,
                     })
                   }
                 />
@@ -897,30 +991,30 @@ export function PlanEditor({
               </div>
               <div className="field">
                 <label>Ends Expense IDs</label>
-                <input
-                  value={event.endsExpenseIds.join(", ")}
-                  onChange={(e) =>
+                <CsvIdInput
+                  values={event.endsExpenseIds}
+                  placeholder="e.g. rent, parking"
+                  onChangeValues={(next) =>
                     updateEvent(idx, {
                       ...event,
-                      endsExpenseIds: parseCsvIds(e.target.value),
+                      endsExpenseIds: next,
                     })
                   }
                 />
               </div>
               <div className="field">
                 <label>Land Transfer Tax ($ or &quot;auto&quot;)</label>
-                <input
-                  value={String(event.closingCosts.landTransferTax)}
-                  onChange={(e) => {
-                    const val = e.target.value.trim();
+                <LandTransferTaxInput
+                  value={event.closingCosts.landTransferTax}
+                  onChangeValue={(next) =>
                     updateEvent(idx, {
                       ...event,
                       closingCosts: {
                         ...event.closingCosts,
-                        landTransferTax: val === "auto" ? "auto" : Number(val) || 0,
+                        landTransferTax: next,
                       },
-                    });
-                  }}
+                    })
+                  }
                 />
               </div>
               <div className="field">
