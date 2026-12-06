@@ -21,6 +21,17 @@ export {
 } from "./mortgage.js";
 export { projectPlan, type ProjectPlanOptions, type TaxRulesResolver } from "./projection.js";
 export {
+  applyScenario,
+  diffProjections,
+  runScenarios,
+  type DiffYearRow,
+  type MetricDiff,
+  type NullableMetricDiff,
+  type ProjectionDiff,
+  type ProjectionDiffSummary,
+  type ScenarioRunResult,
+} from "./scenarios.js";
+export {
   AccountSchema,
   AccountTypeSchema,
   AssumptionsSchema,
@@ -37,6 +48,7 @@ export {
   PersonSchema,
   PlanSchema,
   ProvinceSchema,
+  ScenarioSchema,
   type Account,
   type AccountType,
   type Assumptions,
@@ -49,6 +61,7 @@ export {
   type Plan,
   type PlanInput,
   type Province,
+  type Scenario,
 } from "./schema.js";
 export type {
   ProjectionMeta,

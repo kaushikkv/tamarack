@@ -211,3 +211,11 @@ export const PlanSchema = RawPlanSchema.superRefine((plan, ctx) => {
 
 export type PlanInput = z.input<typeof PlanSchema>;
 export type Plan = z.output<typeof PlanSchema>;
+
+export const ScenarioSchema = z.object({
+  id: z.string().min(1),
+  name: z.string().min(1),
+  basePlanId: z.string().min(1),
+  overrides: z.unknown(),
+});
+export type Scenario = z.infer<typeof ScenarioSchema>;
