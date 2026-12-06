@@ -73,6 +73,7 @@ export function ProjectionView({
       tax: Math.round(src.tax),
       expenses: Math.round(src.totalExpenses),
       debtService: Math.round(src.debtService),
+      totalOutflow: Math.round(src.totalExpenses + src.debtService),
     };
     for (const accId of accountIds) {
       entry[`acc_${accId}`] = Math.round(src.accountBalances[accId] ?? 0);
@@ -235,6 +236,7 @@ export function ProjectionView({
                 <Bar dataKey="expenses" name="Expenses" fill="#d97706" />
                 <Bar dataKey="tax" name="Tax" fill="#7c3aed" />
                 <Bar dataKey="debtService" name="Debt Service" fill="#dc2626" />
+                <Bar dataKey="totalOutflow" name="Total Outflow" fill="#0f766e" />
               </BarChart>
             </ResponsiveContainer>
           </div>
@@ -280,6 +282,7 @@ export function ProjectionView({
                 <th>Tax</th>
                 <th>Expenses</th>
                 <th>Debt Service</th>
+                <th>Total Outflow</th>
                 <th>Shortfall</th>
                 <th>Accounts</th>
                 <th>Home</th>
@@ -304,6 +307,7 @@ export function ProjectionView({
                     <td>{formatCurrency(src.tax)}</td>
                     <td>{formatCurrency(src.totalExpenses)}</td>
                     <td>{formatCurrency(src.debtService)}</td>
+                    <td>{formatCurrency(src.totalExpenses + src.debtService)}</td>
                     <td>{formatCurrency(src.unfundedShortfall)}</td>
                     <td>{formatCurrency(totalAccounts)}</td>
                     <td>{formatCurrency(src.homeValue)}</td>

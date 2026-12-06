@@ -450,6 +450,54 @@ export function PlanEditor({
                   }
                 />
               </div>
+              {(account.type === "TFSA" || account.type === "RRSP" || account.type === "FHSA") && (
+                <>
+                  <div className="field">
+                    <label>Remaining Room ($, optional)</label>
+                    <input
+                      type="number"
+                      min="0"
+                      placeholder="auto / uncapped"
+                      value={account.remainingRoom ?? ""}
+                      onChange={(e) =>
+                        updateAccount(idx, {
+                          remainingRoom:
+                            e.target.value === "" ? undefined : Math.max(0, Number(e.target.value)),
+                        })
+                      }
+                    />
+                  </div>
+                  <div className="field">
+                    <label>Annual Limit ($, optional)</label>
+                    <input
+                      type="number"
+                      min="0"
+                      placeholder="auto from tax-data"
+                      value={account.annualContributionLimit ?? ""}
+                      onChange={(e) =>
+                        updateAccount(idx, {
+                          annualContributionLimit:
+                            e.target.value === "" ? undefined : Math.max(0, Number(e.target.value)),
+                        })
+                      }
+                    />
+                  </div>
+                  <div className="field">
+                    <label>Contribution End Year (blank = none)</label>
+                    <input
+                      type="number"
+                      placeholder="e.g. 2027"
+                      value={account.contributionEndYear ?? ""}
+                      onChange={(e) =>
+                        updateAccount(idx, {
+                          contributionEndYear:
+                            e.target.value === "" ? null : Number(e.target.value),
+                        })
+                      }
+                    />
+                  </div>
+                </>
+              )}
             </div>
           </div>
         ))}
@@ -690,6 +738,32 @@ export function PlanEditor({
                   }
                 />
               </div>
+              <div className="field">
+                <label>Start Year (blank = plan start)</label>
+                <input
+                  type="number"
+                  placeholder={String(plan.startYear)}
+                  value={expense.startYear ?? ""}
+                  onChange={(e) =>
+                    updateExpense(idx, {
+                      startYear: e.target.value === "" ? undefined : Number(e.target.value),
+                    })
+                  }
+                />
+              </div>
+              <div className="field">
+                <label>End Year (blank = end of plan)</label>
+                <input
+                  type="number"
+                  placeholder="until end"
+                  value={expense.endYear ?? ""}
+                  onChange={(e) =>
+                    updateExpense(idx, {
+                      endYear: e.target.value === "" ? null : Number(e.target.value),
+                    })
+                  }
+                />
+              </div>
             </div>
           </div>
         ))}
@@ -866,6 +940,183 @@ export function PlanEditor({
                   }
                 />
               </div>
+            </div>
+
+            <div style={{ marginTop: 12 }}>
+              <div className="row-header">
+                <strong style={{ fontSize: "0.88rem" }}>
+                  Post-Purchase New Expenses ({event.newExpenses.length})
+                </strong>
+                <button
+                  className="btn"
+                  type="button"
+                  onClick={() => {
+                    const nextNum = event.newExpenses.length + 1;
+                    updateEvent(idx, {
+                      ...event,
+                      newExpenses: [
+                        ...event.newExpenses,
+                        {
+                          id: `${event.id}-exp-${nextNum}`,
+                          name: `Home Expense ${nextNum}`,
+                          category: "housing",
+                          amountToday: 250,
+                          frequency: { kind: "monthly" },
+                          inflationRate: 0.02,
+                        },
+                      ],
+                    });
+                  }}
+                >
+                  + Add Event Expense
+                </button>
+              </div>
+              {event.newExpenses.map((evExp, expIdx) => (
+                <div className="item-row" key={`${evExp.id}-${expIdx}`}>
+                  <div className="row-header">
+                    <span>
+                      {evExp.name || evExp.id} (<code>{evExp.id}</code>)
+                    </span>
+                    <button
+                      className="btn danger"
+                      type="button"
+                      onClick={() =>
+                        updateEvent(idx, {
+                          ...event,
+                          newExpenses: event.newExpenses.filter((_, j) => j !== expIdx),
+                        })
+                      }
+                    >
+                      Remove
+                    </button>
+                  </div>
+                  <div className="form-grid">
+                    <div className="field">
+                      <label>Name</label>
+                      <input
+                        value={evExp.name}
+                        onChange={(e) => {
+                          const updated = event.newExpenses.map((item, j) =>
+                            j === expIdx ? { ...item, name: e.target.value } : item,
+                          );
+                          updateEvent(idx, { ...event, newExpenses: updated });
+                        }}
+                      />
+                    </div>
+                    <div className="field">
+                      <label>Category</label>
+                      <input
+                        value={evExp.category}
+                        onChange={(e) => {
+                          const updated = event.newExpenses.map((item, j) =>
+                            j === expIdx ? { ...item, category: e.target.value } : item,
+                          );
+                          updateEvent(idx, { ...event, newExpenses: updated });
+                        }}
+                      />
+                    </div>
+                    <div className="field">
+                      <label>Amount Today ($)</label>
+                      <input
+                        type="number"
+                        min="0"
+                        value={evExp.amountToday}
+                        onChange={(e) => {
+                          const updated = event.newExpenses.map((item, j) =>
+                            j === expIdx
+                              ? { ...item, amountToday: Number(e.target.value) || 0 }
+                              : item,
+                          );
+                          updateEvent(idx, { ...event, newExpenses: updated });
+                        }}
+                      />
+                    </div>
+                    <div className="field">
+                      <label>Frequency</label>
+                      <select
+                        value={evExp.frequency.kind}
+                        onChange={(e) => {
+                          const kind = e.target.value as Expense["frequency"]["kind"];
+                          const freq: Expense["frequency"] =
+                            kind === "monthly"
+                              ? { kind: "monthly" }
+                              : kind === "annual"
+                                ? { kind: "annual", month: 1 }
+                                : {
+                                    kind: "everyNYears",
+                                    n: 5,
+                                    firstYear: event.year,
+                                    month: 1,
+                                  };
+                          const updated = event.newExpenses.map((item, j) =>
+                            j === expIdx ? { ...item, frequency: freq } : item,
+                          );
+                          updateEvent(idx, { ...event, newExpenses: updated });
+                        }}
+                      >
+                        <option value="monthly">monthly</option>
+                        <option value="annual">annual</option>
+                        <option value="everyNYears">everyNYears</option>
+                      </select>
+                    </div>
+                    <div className="field">
+                      <label>Inflation Rate</label>
+                      <input
+                        type="number"
+                        step="0.005"
+                        value={evExp.inflationRate}
+                        onChange={(e) => {
+                          const updated = event.newExpenses.map((item, j) =>
+                            j === expIdx
+                              ? { ...item, inflationRate: Number(e.target.value) || 0 }
+                              : item,
+                          );
+                          updateEvent(idx, { ...event, newExpenses: updated });
+                        }}
+                      />
+                    </div>
+                    <div className="field">
+                      <label>Start Year (optional)</label>
+                      <input
+                        type="number"
+                        placeholder={String(event.year)}
+                        value={evExp.startYear ?? ""}
+                        onChange={(e) => {
+                          const updated = event.newExpenses.map((item, j) =>
+                            j === expIdx
+                              ? {
+                                  ...item,
+                                  startYear:
+                                    e.target.value === "" ? undefined : Number(e.target.value),
+                                }
+                              : item,
+                          );
+                          updateEvent(idx, { ...event, newExpenses: updated });
+                        }}
+                      />
+                    </div>
+                    <div className="field">
+                      <label>End Year (optional)</label>
+                      <input
+                        type="number"
+                        placeholder="until end"
+                        value={evExp.endYear ?? ""}
+                        onChange={(e) => {
+                          const updated = event.newExpenses.map((item, j) =>
+                            j === expIdx
+                              ? {
+                                  ...item,
+                                  endYear: e.target.value === "" ? null : Number(e.target.value),
+                                }
+                              : item,
+                          );
+                          updateEvent(idx, { ...event, newExpenses: updated });
+                        }}
+                      />
+                    </div>
+                  </div>
+                </div>
+              ))}
             </div>
           </div>
         ))}
