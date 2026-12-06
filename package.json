@@ -3,6 +3,8 @@
   "private": true,
   "version": "0.1.0",
   "description": "Local-first Canadian financial planning tool",
+  "author": "Kaushik Koutharapu",
+  "license": "MIT",
   "type": "module",
   "packageManager": "pnpm@12.26.0",
   "engines": {
