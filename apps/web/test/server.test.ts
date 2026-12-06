@@ -1,6 +1,13 @@
-import { resolve } from "node:path";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
 import { openDatabase } from "@tamarack/db";
 import type { PlanInput } from "@tamarack/engine";
+import {
+  MockLlmProvider,
+  type InstitutionProfileInput,
+  type LlmProvider,
+} from "@tamarack/importers";
 import { afterEach, describe, expect, it } from "vitest";
 import { buildServer } from "../src/server/app.js";
 
@@ -72,9 +79,17 @@ describe("Fastify API", () => {
     }
   });
 
-  function setupServer(taxDataDir = ENGINE_FIXTURES_DIR) {
-    const db = openDatabase({ filename: ":memory:" });
-    const app = buildServer({ db, taxDataDir });
+  function setupServer(
+    taxDataDir = ENGINE_FIXTURES_DIR,
+    extra: { dataDir?: string; llmProvider?: LlmProvider } = {},
+  ) {
+    const db = openDatabase(extra.dataDir ? { dataDir: extra.dataDir } : { filename: ":memory:" });
+    const app = buildServer({
+      db,
+      taxDataDir,
+      dataDir: extra.dataDir,
+      llmProvider: extra.llmProvider,
+    });
     closers.push(async () => {
       await app.close();
       db.close();
@@ -250,5 +265,192 @@ describe("Fastify API", () => {
     expect(withDrafts.statusCode).toBe(200);
     expect(withDrafts.json().includeDrafts).toBe(true);
     expect(withDrafts.json().result.rows[0].taxDataStatus).toBe("projected");
+  });
+
+  it("supports end-to-end Milestone 6 importer workflow: redaction preview, LLM proposal, approval, reconciliation block/pass, deduplication, and category overrides", async () => {
+    const tempDir = mkdtempSync(join(tmpdir(), "tamarack-web-importers-"));
+    closers.push(async () => {
+      rmSync(tempDir, { recursive: true, force: true });
+    });
+
+    const proposedProfile: InstitutionProfileInput = {
+      id: "synthetic-maple-csv",
+      version: 1,
+      institutionName: "Maple Synthetic Bank",
+      format: "csv",
+      accountType: "chequing",
+      dateFormat: "YYYY-MM-DD",
+      amountConvention: "signed",
+      columnMapping: {
+        date: "Posted Date",
+        description: "Description",
+        amount: "Amount",
+      },
+      transferRules: [{ pattern: "E-TRANSFER", matchType: "contains" }],
+      dividendRules: [],
+    };
+
+    const mockLlm = new MockLlmProvider([
+      JSON.stringify(proposedProfile),
+      JSON.stringify({
+        suggestions: [{ merchantPattern: "PINEWOOD COFFEE", category: "dining" }],
+      }),
+    ]);
+
+    const app = setupServer(ENGINE_FIXTURES_DIR, {
+      dataDir: tempDir,
+      llmProvider: mockLlm,
+    });
+
+    const syntheticCsv = [
+      "Account Number,Account Holder,Posted Date,Description,Amount",
+      '00123-4567890,Alex Rivera,2026-02-01,"INTERAC E-TRANSFER TO JORDAN TAYLOR alex.rivera@example.test",-250.00',
+      '00123-4567890,Alex Rivera,2026-02-03,"PINEWOOD COFFEE #15",-6.75',
+    ].join("\n");
+
+    // 1. Preview redaction before any LLM call
+    const previewRedactRes = await app.inject({
+      method: "POST",
+      url: "/api/imports/preview-redaction",
+      payload: { rawContent: syntheticCsv },
+    });
+    expect(previewRedactRes.statusCode).toBe(200);
+    expect(mockLlm.calls).toHaveLength(0);
+    const redactBody = previewRedactRes.json();
+    expect(redactBody.redactedSample.redactedPayload).not.toContain("Alex Rivera");
+    expect(redactBody.redactedSample.redactedPayload).not.toContain("00123-4567890");
+    expect(redactBody.redactedSample.redactedPayload).not.toContain("alex.rivera@example.test");
+    expect(redactBody.redactedSample.redactedPayload).not.toContain("JORDAN TAYLOR");
+
+    // 2. Propose profile via LLM (must NOT auto-save)
+    const proposeRes = await app.inject({
+      method: "POST",
+      url: "/api/imports/propose-profile",
+      payload: { rawContent: syntheticCsv },
+    });
+    expect(proposeRes.statusCode).toBe(200);
+    expect(mockLlm.calls).toHaveLength(1);
+    expect(proposeRes.json().profile.id).toBe("synthetic-maple-csv");
+
+    const profilesBeforeApprove = await app.inject({
+      method: "GET",
+      url: "/api/imports/profiles",
+    });
+    expect(profilesBeforeApprove.json().profiles).toHaveLength(0);
+
+    // 3. Preview parsed rows & reconciliation before saving
+    const previewExecRes = await app.inject({
+      method: "POST",
+      url: "/api/imports/preview-execution",
+      payload: {
+        rawContent: syntheticCsv,
+        profile: proposeRes.json().profile,
+        accountId: "chequing",
+        openingCents: 100000,
+        closingCents: 74325,
+      },
+    });
+    expect(previewExecRes.statusCode).toBe(200);
+    expect(previewExecRes.json().reconciliation.status).toBe("reconciled");
+    expect(previewExecRes.json().rows).toHaveLength(2);
+
+    // 4. Approve and save profile (writes to <tempDir>/profiles/)
+    const saveProfileRes = await app.inject({
+      method: "POST",
+      url: "/api/imports/profiles",
+      payload: { profile: proposeRes.json().profile },
+    });
+    expect(saveProfileRes.statusCode).toBe(201);
+    expect(existsSync(join(tempDir, "profiles/synthetic-maple-csv.json"))).toBe(true);
+
+    // 5. Reconciliation mismatch blocks import with HTTP 422 and saves nothing
+    const badExecRes = await app.inject({
+      method: "POST",
+      url: "/api/imports/execute",
+      payload: {
+        rawContent: syntheticCsv,
+        fileName: "feb-2026.csv",
+        profileId: "synthetic-maple-csv",
+        accountId: "chequing",
+        openingCents: 100000,
+        closingCents: 99999,
+      },
+    });
+    expect(badExecRes.statusCode).toBe(422);
+    expect(badExecRes.json().error).toBe("ReconciliationError");
+
+    const txAfterFailed = await app.inject({ method: "GET", url: "/api/transactions" });
+    expect(txAfterFailed.json().transactions).toHaveLength(0);
+
+    // 6. Matching reconciliation succeeds and writes raw file audit trail
+    const goodExecRes = await app.inject({
+      method: "POST",
+      url: "/api/imports/execute",
+      payload: {
+        rawContent: syntheticCsv,
+        fileName: "feb-2026.csv",
+        profileId: "synthetic-maple-csv",
+        accountId: "chequing",
+        openingCents: 100000,
+        closingCents: 74325,
+      },
+    });
+    expect(goodExecRes.statusCode).toBe(201);
+    expect(goodExecRes.json().importedCount).toBe(2);
+    expect(goodExecRes.json().duplicateCount).toBe(0);
+    const rawFilePath = goodExecRes.json().batch.rawFilePath as string;
+    expect(existsSync(join(tempDir, rawFilePath))).toBe(true);
+
+    // 7. Re-importing identical file detects duplicates and imports 0 duplicates
+    const dupExecRes = await app.inject({
+      method: "POST",
+      url: "/api/imports/execute",
+      payload: {
+        rawContent: syntheticCsv,
+        fileName: "feb-2026-copy.csv",
+        profileId: "synthetic-maple-csv",
+        accountId: "chequing",
+        openingCents: 100000,
+        closingCents: 74325,
+      },
+    });
+    expect(dupExecRes.statusCode).toBe(201);
+    expect(dupExecRes.json().importedCount).toBe(0);
+    expect(dupExecRes.json().duplicateCount).toBe(2);
+
+    // 8. Opt-in LLM categorization caches rules and updates uncategorized transactions
+    const llmCatRes = await app.inject({
+      method: "POST",
+      url: "/api/imports/categorize-llm",
+      payload: {
+        descriptions: ["PINEWOOD COFFEE #15"],
+        approveAndSaveRules: true,
+      },
+    });
+    expect(llmCatRes.statusCode).toBe(200);
+    expect(llmCatRes.json().savedRules).toHaveLength(1);
+
+    const txListRes = await app.inject({ method: "GET", url: "/api/transactions" });
+    const transactions = txListRes.json().transactions as Array<{
+      id: string;
+      amountCents: number;
+      category: string;
+      normalizedDescription: string;
+    }>;
+    expect(transactions).toHaveLength(2);
+    const coffeeTx = transactions.find((t) => t.normalizedDescription.includes("PINEWOOD COFFEE"));
+    expect(coffeeTx?.amountCents).toBe(-675);
+    expect(coffeeTx?.category).toBe("dining");
+
+    // 9. Manual category override on a transaction
+    if (!coffeeTx) throw new Error("Expected coffeeTx");
+    const overrideRes = await app.inject({
+      method: "PATCH",
+      url: `/api/transactions/${coffeeTx.id}/category`,
+      payload: { category: "coffee_shops", saveRule: true, rulePattern: "PINEWOOD COFFEE" },
+    });
+    expect(overrideRes.statusCode).toBe(200);
+    expect(overrideRes.json().transaction.category).toBe("coffee_shops");
+    expect(overrideRes.json().transaction.categoryOverridden).toBe(true);
   });
 });

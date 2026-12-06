@@ -10,16 +10,36 @@ import type {
   Warning,
   YearRow,
 } from "@tamarack/engine";
+import type {
+  CategorizationRule,
+  ImportFormat,
+  InstitutionProfile,
+  InstitutionProfileInput,
+  LlmCategorySuggestion,
+  ReconciliationResult,
+  ReconciliationStatus,
+  RedactedSample,
+  TransactionKind,
+} from "@tamarack/importers";
 
 export type {
   Account,
+  CategorizationRule,
   Expense,
   HomePurchaseEvent,
+  ImportFormat,
   IncomeStream,
+  InstitutionProfile,
+  InstitutionProfileInput,
+  LlmCategorySuggestion,
   Plan,
   PlanInput,
   ProjectionDiff,
   ProjectionResult,
+  ReconciliationResult,
+  ReconciliationStatus,
+  RedactedSample,
+  TransactionKind,
   Warning,
   YearRow,
 };
@@ -63,4 +83,101 @@ export interface CompareResponse {
   diffs: Record<string, ProjectionDiff>;
   taxDataWarnings: TaxDataWarning[];
   includeDrafts: boolean;
+}
+
+export interface StoredImportProfile {
+  id: string;
+  version: number;
+  institutionName: string;
+  format: ImportFormat;
+  accountType: InstitutionProfile["accountType"];
+  profile: InstitutionProfile;
+  filePath: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface StoredImportBatch {
+  id: string;
+  profileId: string;
+  profileVersion: number;
+  accountId: string;
+  fileName: string;
+  rawFilePath: string;
+  reconciliationStatus: ReconciliationStatus;
+  openingCents: number | null;
+  closingCents: number | null;
+  importedCount: number;
+  duplicateCount: number;
+  importedAt: string;
+}
+
+export interface StoredTransaction {
+  id: string;
+  batchId: string;
+  accountId: string;
+  date: string;
+  amountCents: number;
+  description: string;
+  normalizedDescription: string;
+  hash: string;
+  category: string;
+  categoryOverridden: boolean;
+  kind: TransactionKind;
+  sourceRowIndex: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface StoredCategorizationRule {
+  id: string;
+  rule: CategorizationRule;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface RedactPreviewResponse {
+  redactedSample: RedactedSample;
+  redactedPromptPreview: string;
+}
+
+export interface ProposeProfileResponse {
+  profile: InstitutionProfile;
+  redactedSample: RedactedSample;
+  redactedPromptPreview: string;
+}
+
+export interface PreviewExecutionRow {
+  date: string;
+  amountCents: number;
+  description: string;
+  normalizedDescription: string;
+  sourceRowIndex: number;
+  kind: TransactionKind;
+  hash: string;
+  isDuplicate: boolean;
+  category: string;
+}
+
+export interface PreviewExecutionResponse {
+  reconciliation: ReconciliationResult;
+  extractedBalances: { openingCents?: number; closingCents?: number } | null;
+  rows: PreviewExecutionRow[];
+  newCount: number;
+  duplicateCount: number;
+}
+
+export interface ExecuteImportResponse {
+  batch: StoredImportBatch;
+  reconciliation: ReconciliationResult;
+  importedCount: number;
+  duplicateCount: number;
+  transactions: StoredTransaction[];
+}
+
+export interface CategorizeLlmResponse {
+  suggestions: LlmCategorySuggestion[];
+  redactedDescriptions: string[];
+  redactedPromptPreview: string;
+  savedRules: StoredCategorizationRule[];
 }

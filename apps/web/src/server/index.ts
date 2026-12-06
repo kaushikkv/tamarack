@@ -27,11 +27,12 @@ function resolveDefaultTaxDataDir(): string {
 async function main(): Promise<void> {
   const host = process.env.HOST ?? "127.0.0.1";
   const port = Number(process.env.PORT ?? 3000);
-  const db = openDatabase();
+  const dataDir = resolve(process.env.DATA_DIR ?? "./data");
+  const db = openDatabase({ dataDir });
   const taxDataDir = resolveDefaultTaxDataDir();
   const staticDir = resolveStaticDir();
 
-  const server = buildServer({ db, taxDataDir, staticDir });
+  const server = buildServer({ db, taxDataDir, staticDir, dataDir });
 
   const shutdown = async () => {
     await server.close();

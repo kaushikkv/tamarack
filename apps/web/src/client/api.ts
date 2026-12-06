@@ -1,9 +1,20 @@
 import type {
+  CategorizeLlmResponse,
   CompareResponse,
+  ExecuteImportResponse,
+  ImportFormat,
+  InstitutionProfileInput,
   PlanInput,
+  PreviewExecutionResponse,
   ProjectResponse,
+  ProposeProfileResponse,
+  RedactPreviewResponse,
+  StoredCategorizationRule,
+  StoredImportBatch,
+  StoredImportProfile,
   StoredPlan,
   StoredScenario,
+  StoredTransaction,
 } from "./types.js";
 
 export class ApiError extends Error {
@@ -133,5 +144,111 @@ export async function comparePlanApi(
   return requestJson<CompareResponse>(`/api/plans/${encodeURIComponent(planId)}/compare`, {
     method: "POST",
     body: JSON.stringify({ includeDrafts }),
+  });
+}
+
+export async function listImportProfilesApi(): Promise<StoredImportProfile[]> {
+  const data = await requestJson<{ profiles: StoredImportProfile[] }>("/api/imports/profiles");
+  return data.profiles;
+}
+
+export async function saveImportProfileApi(
+  profile: InstitutionProfileInput,
+): Promise<StoredImportProfile> {
+  const data = await requestJson<{ profile: StoredImportProfile }>("/api/imports/profiles", {
+    method: "POST",
+    body: JSON.stringify({ profile }),
+  });
+  return data.profile;
+}
+
+export async function previewRedactionApi(input: {
+  rawContent: string;
+  format?: ImportFormat;
+  knownNames?: string[];
+}): Promise<RedactPreviewResponse> {
+  return requestJson<RedactPreviewResponse>("/api/imports/preview-redaction", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+export async function proposeProfileApi(input: {
+  rawContent: string;
+  format?: ImportFormat;
+  knownNames?: string[];
+}): Promise<ProposeProfileResponse> {
+  return requestJson<ProposeProfileResponse>("/api/imports/propose-profile", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+export async function previewImportExecutionApi(input: {
+  rawContent: string;
+  profile: InstitutionProfileInput;
+  accountId: string;
+  openingCents?: number | null;
+  closingCents?: number | null;
+}): Promise<PreviewExecutionResponse> {
+  return requestJson<PreviewExecutionResponse>("/api/imports/preview-execution", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+export async function executeImportApi(input: {
+  rawContent: string;
+  fileName: string;
+  profileId: string;
+  accountId: string;
+  openingCents?: number | null;
+  closingCents?: number | null;
+}): Promise<ExecuteImportResponse> {
+  return requestJson<ExecuteImportResponse>("/api/imports/execute", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+export async function listImportBatchesApi(accountId?: string): Promise<StoredImportBatch[]> {
+  const qs = accountId ? `?accountId=${encodeURIComponent(accountId)}` : "";
+  const data = await requestJson<{ batches: StoredImportBatch[] }>(`/api/imports/batches${qs}`);
+  return data.batches;
+}
+
+export async function listTransactionsApi(filter?: {
+  accountId?: string;
+  category?: string;
+}): Promise<StoredTransaction[]> {
+  const params = new URLSearchParams();
+  if (filter?.accountId) params.set("accountId", filter.accountId);
+  if (filter?.category) params.set("category", filter.category);
+  const qs = params.toString() ? `?${params.toString()}` : "";
+  const data = await requestJson<{ transactions: StoredTransaction[] }>(`/api/transactions${qs}`);
+  return data.transactions;
+}
+
+export async function overrideTransactionCategoryApi(
+  id: string,
+  input: { category: string; saveRule?: boolean; rulePattern?: string },
+): Promise<{ transaction: StoredTransaction; createdRule?: StoredCategorizationRule }> {
+  return requestJson<{ transaction: StoredTransaction; createdRule?: StoredCategorizationRule }>(
+    `/api/transactions/${encodeURIComponent(id)}/category`,
+    {
+      method: "PATCH",
+      body: JSON.stringify(input),
+    },
+  );
+}
+
+export async function categorizeWithLlmApi(input: {
+  descriptions: string[];
+  knownNames?: string[];
+  approveAndSaveRules: boolean;
+}): Promise<CategorizeLlmResponse> {
+  return requestJson<CategorizeLlmResponse>("/api/imports/categorize-llm", {
+    method: "POST",
+    body: JSON.stringify(input),
   });
 }

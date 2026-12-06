@@ -29,6 +29,13 @@ import {
   type ProjectionDiff,
 } from "@tamarack/engine";
 import {
+  ImporterParseError,
+  ImporterValidationError,
+  LlmProviderError,
+  ReconciliationError,
+  type LlmProvider,
+} from "@tamarack/importers";
+import {
   NoTaxDataError,
   TaxDataValidationError,
   createTaxRulesProvider,
@@ -37,11 +44,14 @@ import {
 } from "@tamarack/tax-data";
 import Fastify, { type FastifyInstance } from "fastify";
 import { ZodError, z } from "zod";
+import { registerImportRoutes } from "./import-routes.js";
 
 export interface BuildServerOptions {
   db: DatabaseConnection;
   taxDataDir?: string;
   staticDir?: string;
+  dataDir?: string;
+  llmProvider?: LlmProvider;
 }
 
 const CreatePlanBodySchema = z.object({
@@ -135,11 +145,22 @@ export function buildServer(options: BuildServerOptions): FastifyInstance {
   const taxDataDir = resolve(options.taxDataDir ?? process.env.TAX_DATA_DIR ?? "./tax-data");
 
   app.setErrorHandler((err, _request, reply) => {
-    if (err instanceof ValidationError || err instanceof DbValidationError) {
+    if (
+      err instanceof ValidationError ||
+      err instanceof DbValidationError ||
+      err instanceof ImporterValidationError
+    ) {
       return reply.status(400).send({
         error: err.name,
         message: err.message,
         issues: err.issues,
+      });
+    }
+    if (err instanceof ImporterParseError) {
+      return reply.status(400).send({
+        error: err.name,
+        message: err.message,
+        rowIndex: err.rowIndex,
       });
     }
     if (err instanceof ZodError) {
@@ -158,6 +179,13 @@ export function buildServer(options: BuildServerOptions): FastifyInstance {
         message: err.message,
       });
     }
+    if (err instanceof ReconciliationError) {
+      return reply.status(422).send({
+        error: err.name,
+        message: err.message,
+        details: err.details,
+      });
+    }
     if (
       err instanceof NoTaxDataError ||
       err instanceof MissingTaxValueError ||
@@ -165,6 +193,12 @@ export function buildServer(options: BuildServerOptions): FastifyInstance {
       err instanceof TaxDataValidationError
     ) {
       return reply.status(422).send({
+        error: err.name,
+        message: err.message,
+      });
+    }
+    if (err instanceof LlmProviderError) {
+      return reply.status(502).send({
         error: err.name,
         message: err.message,
       });
@@ -352,6 +386,12 @@ export function buildServer(options: BuildServerOptions): FastifyInstance {
       taxDataWarnings,
       includeDrafts: needsTaxData ? includeDrafts : false,
     };
+  });
+
+  registerImportRoutes(app, {
+    db,
+    dataDir: options.dataDir,
+    llmProvider: options.llmProvider,
   });
 
   if (options.staticDir && existsSync(join(options.staticDir, "index.html"))) {

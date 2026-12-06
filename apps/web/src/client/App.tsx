@@ -12,6 +12,7 @@ import {
   updatePlan,
   updateScenario,
 } from "./api.js";
+import { ImportView } from "./components/ImportView.js";
 import { PlanEditor } from "./components/PlanEditor.js";
 import { ProjectionView } from "./components/ProjectionView.js";
 import { ScenarioCompareView } from "./components/ScenarioCompareView.js";
@@ -24,7 +25,7 @@ import type {
   StoredScenario,
 } from "./types.js";
 
-type ActiveTab = "editor" | "projection" | "scenarios";
+type ActiveTab = "editor" | "projection" | "scenarios" | "import";
 
 export function App() {
   const [plans, setPlans] = useState<StoredPlan[]>([]);
@@ -275,49 +276,70 @@ export function App() {
 
       {errorBanner && <div className="alert error">{errorBanner}</div>}
 
-      {!draftPlan ? (
+      {!draftPlan && activeTab !== "import" ? (
         <div className="card">
           <h2>Welcome to Tamarack</h2>
           <p>
             No saved plans found yet. Create a sample Ontario plan to edit assumptions, project net
-            worth, and compare rent-vs-buy scenarios locally in SQLite.
+            worth, and compare rent-vs-buy scenarios locally in SQLite, or import bank statements.
           </p>
-          <button
-            className="btn primary"
-            type="button"
-            disabled={busy}
-            onClick={() => void handleCreateStarterPlan()}
-          >
-            Create Sample Ontario Plan
-          </button>
+          <div className="inline-controls">
+            <button
+              className="btn primary"
+              type="button"
+              disabled={busy}
+              onClick={() => void handleCreateStarterPlan()}
+            >
+              Create Sample Ontario Plan
+            </button>
+            <button
+              className="btn"
+              type="button"
+              disabled={busy}
+              onClick={() => setActiveTab("import")}
+            >
+              Open Statement Importer
+            </button>
+          </div>
         </div>
       ) : (
         <>
           <nav className="tabs">
+            {draftPlan && (
+              <>
+                <button
+                  className={`tab-btn ${activeTab === "editor" ? "active" : ""}`}
+                  type="button"
+                  onClick={() => setActiveTab("editor")}
+                >
+                  Plan Editor
+                </button>
+                <button
+                  className={`tab-btn ${activeTab === "projection" ? "active" : ""}`}
+                  type="button"
+                  onClick={() => setActiveTab("projection")}
+                >
+                  Projection
+                </button>
+                <button
+                  className={`tab-btn ${activeTab === "scenarios" ? "active" : ""}`}
+                  type="button"
+                  onClick={() => setActiveTab("scenarios")}
+                >
+                  Scenarios &amp; Rent-vs-Buy
+                </button>
+              </>
+            )}
             <button
-              className={`tab-btn ${activeTab === "editor" ? "active" : ""}`}
+              className={`tab-btn ${activeTab === "import" ? "active" : ""}`}
               type="button"
-              onClick={() => setActiveTab("editor")}
+              onClick={() => setActiveTab("import")}
             >
-              Plan Editor
-            </button>
-            <button
-              className={`tab-btn ${activeTab === "projection" ? "active" : ""}`}
-              type="button"
-              onClick={() => setActiveTab("projection")}
-            >
-              Projection
-            </button>
-            <button
-              className={`tab-btn ${activeTab === "scenarios" ? "active" : ""}`}
-              type="button"
-              onClick={() => setActiveTab("scenarios")}
-            >
-              Scenarios &amp; Rent-vs-Buy
+              Import
             </button>
           </nav>
 
-          {activeTab === "editor" && (
+          {draftPlan && activeTab === "editor" && (
             <PlanEditor
               planName={draftName}
               plan={draftPlan}
@@ -331,7 +353,7 @@ export function App() {
             />
           )}
 
-          {activeTab === "projection" && (
+          {draftPlan && activeTab === "projection" && (
             <ProjectionView
               data={projection}
               retirementAge={draftPlan.person.retirementAge}
@@ -340,7 +362,7 @@ export function App() {
             />
           )}
 
-          {activeTab === "scenarios" && (
+          {draftPlan && activeTab === "scenarios" && (
             <ScenarioCompareView
               basePlan={draftPlan}
               scenarios={scenarios}
@@ -352,6 +374,8 @@ export function App() {
               onRunCompare={handleRunCompare}
             />
           )}
+
+          {activeTab === "import" && <ImportView planAccounts={draftPlan?.accounts ?? []} />}
         </>
       )}
     </div>
