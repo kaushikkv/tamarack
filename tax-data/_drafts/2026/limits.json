@@ -1,0 +1,15 @@
+{
+  "_note": "DRAFT: 2026 registered account contribution limits (TFSA, FHSA, RRSP). Human maintainer must verify against official CRA pages and set status/sources/verifiedOn before moving to tax-data/2026/.",
+  "jurisdiction": "limits",
+  "year": 2026,
+  "status": "projected",
+  "sources": [],
+  "verifiedOn": "TODO",
+  "values": {
+    "tfsaAnnual": { "amount": 7000, "indexation": { "kind": "round500" } },
+    "fhsaAnnual": { "amount": 8000, "indexation": { "kind": "fixed" } },
+    "fhsaLifetime": { "amount": 40000, "indexation": { "kind": "fixed" } },
+    "rrspRate": { "amount": 0.18, "indexation": { "kind": "fixed" } },
+    "rrspMax": { "amount": 33810, "indexation": { "kind": "wage" } }
+  }
+}
