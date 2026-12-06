@@ -213,6 +213,12 @@ importers:
         specifier: ^3.24.2
         version: 3.25.76
 
+  packages/tax-data:
+    dependencies:
+      zod:
+        specifier: ^3.24.2
+        version: 3.25.76
+
 packages:
 
   '@esbuild/aix-ppc64@0.28.2':
