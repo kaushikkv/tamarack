@@ -1,0 +1,11 @@
+.venv/
+node_modules/
+dist/
+build/
+.next/
+out/
+coverage/
+.turbo/
+*.tsbuildinfo
+pnpm-lock.yaml
+tax-data/

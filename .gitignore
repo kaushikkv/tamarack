@@ -2,7 +2,14 @@ node_modules/
 data/
 .env
 .env.*
+!.env.example
 dist/
 *.sqlite
 *.db
 .DS_Store
+*.tsbuildinfo
+
+# Local Python environment & Graphify outputs
+.venv/
+graphify-out/
+.agents/

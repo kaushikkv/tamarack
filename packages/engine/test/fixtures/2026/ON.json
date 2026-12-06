@@ -1,0 +1,64 @@
+{
+  "jurisdiction": "ON",
+  "year": 2026,
+  "status": "final",
+  "sources": ["fixture"],
+  "verifiedOn": "2026-01-01",
+  "brackets": [
+    { "upTo": 53891, "rate": 0.0505, "indexation": { "kind": "cpi" } },
+    { "upTo": 107785, "rate": 0.0915, "indexation": { "kind": "cpi" } },
+    { "upTo": 150000, "rate": 0.1116, "indexation": { "kind": "fixed" } },
+    { "upTo": 220000, "rate": 0.1216, "indexation": { "kind": "fixed" } },
+    { "upTo": null, "rate": 0.1316 }
+  ],
+  "surtax": {
+    "threshold1": { "amount": 5818, "indexation": { "kind": "cpi" } },
+    "rate1": 0.2,
+    "threshold2": { "amount": 7446, "indexation": { "kind": "cpi" } },
+    "rate2": 0.36
+  },
+  "healthPremiumTiers": [
+    {
+      "minIncome": 0,
+      "upTo": 20000,
+      "base": 0,
+      "rate": 0,
+      "cap": 0,
+      "indexation": { "kind": "fixed" }
+    },
+    {
+      "minIncome": 48000,
+      "upTo": 72000,
+      "base": 450,
+      "rate": 0.25,
+      "cap": 600,
+      "indexation": { "kind": "fixed" }
+    },
+    {
+      "minIncome": 72000,
+      "upTo": 200000,
+      "base": 600,
+      "rate": 0.25,
+      "cap": 750,
+      "indexation": { "kind": "fixed" }
+    },
+    {
+      "minIncome": 200000,
+      "upTo": null,
+      "base": 900,
+      "rate": 0,
+      "cap": 900,
+      "indexation": { "kind": "fixed" }
+    }
+  ],
+  "landTransferTaxBrackets": [
+    { "upTo": 55000, "rate": 0.005, "indexation": { "kind": "fixed" } },
+    { "upTo": 250000, "rate": 0.01, "indexation": { "kind": "fixed" } },
+    { "upTo": 400000, "rate": 0.015, "indexation": { "kind": "fixed" } },
+    { "upTo": 2000000, "rate": 0.02, "indexation": { "kind": "fixed" } },
+    { "upTo": null, "rate": 0.025 }
+  ],
+  "values": {
+    "basicPersonalAmount": { "amount": 12989, "indexation": { "kind": "cpi" } }
+  }
+}

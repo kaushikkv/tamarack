@@ -1,0 +1,42 @@
+{
+    "jurisdiction": "limits",
+    "year": 2027,
+    "status": "final",
+    "sources": [
+        "https://www.canada.ca/en/revenue-agency/services/tax/registered-plans-administrators/pspa/mp-rrsp-dpsp-tfsa-limits-ympe.html",
+        "https://www.canada.ca/en/revenue-agency/services/tax/individuals/topics/first-home-savings-account/contributing-your-fhsa.html"
+    ],
+    "verifiedOn": "2026-12-06",
+    "values": {
+        "tfsaAnnual": {
+            "amount": 7500,
+            "indexation": {
+                "kind": "round500"
+            }
+        },
+        "fhsaAnnual": {
+            "amount": 8000,
+            "indexation": {
+                "kind": "fixed"
+            }
+        },
+        "fhsaLifetime": {
+            "amount": 40000,
+            "indexation": {
+                "kind": "fixed"
+            }
+        },
+        "rrspRate": {
+            "amount": 0.18,
+            "indexation": {
+                "kind": "fixed"
+            }
+        },
+        "rrspMax": {
+            "amount": 35390,
+            "indexation": {
+                "kind": "wage"
+            }
+        }
+    }
+}

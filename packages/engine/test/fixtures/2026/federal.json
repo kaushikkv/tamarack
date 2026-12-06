@@ -1,0 +1,17 @@
+{
+  "jurisdiction": "federal",
+  "year": 2026,
+  "status": "final",
+  "sources": ["fixture"],
+  "verifiedOn": "2026-01-01",
+  "brackets": [
+    { "upTo": 58523, "rate": 0.14, "indexation": { "kind": "cpi" } },
+    { "upTo": 117045, "rate": 0.205, "indexation": { "kind": "cpi" } },
+    { "upTo": 181440, "rate": 0.26, "indexation": { "kind": "cpi" } },
+    { "upTo": 258482, "rate": 0.29, "indexation": { "kind": "cpi" } },
+    { "upTo": null, "rate": 0.33 }
+  ],
+  "values": {
+    "basicPersonalAmount": { "amount": 16452, "indexation": { "kind": "cpi" } }
+  }
+}

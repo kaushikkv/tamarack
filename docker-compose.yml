@@ -1,0 +1,19 @@
+services:
+  tamarack:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      # Localhost-only binding on the host machine
+      - "127.0.0.1:${PORT:-3000}:3000"
+    environment:
+      HOST: "0.0.0.0"
+      PORT: "3000"
+      DATA_DIR: "/app/data"
+      TAX_DATA_DIR: "/app/tax-data"
+      LLM_PROVIDER: "${LLM_PROVIDER:-ollama}"
+      OLLAMA_URL: "${OLLAMA_URL:-http://host.docker.internal:11434}"
+      ANTHROPIC_API_KEY: "${ANTHROPIC_API_KEY:-}"
+    volumes:
+      - ./data:/app/data
+    restart: unless-stopped
