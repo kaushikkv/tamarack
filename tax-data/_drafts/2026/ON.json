@@ -1,0 +1,21 @@
+{
+  "_note": "DRAFT: Unverified 2026 Ontario brackets and surtax thresholds from docs/TEST_CASES.md section 6. A human must verify against official Ontario Ministry of Finance sources and set status/sources/verifiedOn before moving to tax-data/2026/.",
+  "jurisdiction": "ON",
+  "year": 2026,
+  "status": "projected",
+  "sources": [],
+  "verifiedOn": "TODO",
+  "brackets": [
+    { "upTo": 53891, "rate": 0.0505, "indexation": { "kind": "cpi" } },
+    { "upTo": 107785, "rate": 0.0915, "indexation": { "kind": "cpi" } },
+    { "upTo": 150000, "rate": 0.1116, "indexation": { "kind": "fixed" } },
+    { "upTo": 220000, "rate": 0.1216, "indexation": { "kind": "fixed" } },
+    { "upTo": null, "rate": 0.1316 }
+  ],
+  "values": {
+    "surtaxThreshold1": { "amount": 5818, "indexation": { "kind": "cpi" } },
+    "surtaxRate1": { "amount": 0.2, "indexation": { "kind": "fixed" } },
+    "surtaxThreshold2": { "amount": 7446, "indexation": { "kind": "cpi" } },
+    "surtaxRate2": { "amount": 0.36, "indexation": { "kind": "fixed" } }
+  }
+}
